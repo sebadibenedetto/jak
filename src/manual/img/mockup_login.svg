@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="860" height="860" viewBox="0 0 860 860" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<defs><linearGradient id="lg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1e40af"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs>
+<rect x="0" y="0" width="860" height="860" rx="0" fill="#f4f6fb"/>
+<text x="215" y="34" font-size="16" fill="#1e293b" font-weight="700" text-anchor="middle">Pantalla de ingreso</text>
+<text x="645" y="34" font-size="16" fill="#dc2626" font-weight="700" text-anchor="middle">Cuenta no autorizada</text>
+<g transform="translate(20,56)">
+<rect x="-3" y="120" width="4" height="40" rx="2" fill="#334155"/>
+<rect x="-3" y="180" width="4" height="60" rx="2" fill="#334155"/>
+<rect x="389" y="160" width="4" height="80" rx="2" fill="#334155"/>
+<rect x="0" y="0" width="390" height="780" rx="54" fill="#0f172a"/>
+<rect x="2" y="2" width="386" height="776" rx="52" fill="none" stroke="#334155" stroke-width="1.5"/>
+<clipPath id="clip1"><rect x="0" y="0" width="366" height="756" rx="42"/></clipPath>
+<g transform="translate(12,12)"><g clip-path="url(#clip1)">
+<rect x="0" y="0" width="366" height="756" rx="0" fill="#f4f6fb"/>
+<rect x="0" y="0" width="366" height="330" fill="url(#lg)"/>
+<circle cx="336" cy="60" r="80" fill="#ffffff" opacity="0.06"/>
+<circle cx="30" cy="300" r="60" fill="#ffffff" opacity="0.06"/>
+<g transform="translate(139,110) scale(0.88)"><rect x="0" y="0" width="100" height="100" rx="24" fill="#2563eb"/>
+<path d="M20 52 L50 26 L80 52 L80 80 L20 80 Z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M50 74 C34 70 34 52 50 42 C66 52 66 70 50 74 Z" fill="#4ade80"/>
+<line x1="50" y1="74" x2="50" y2="56" stroke="#166534" stroke-width="3" stroke-linecap="round"/>
+</g>
+<text x="183" y="250" font-size="26" fill="#ffffff" font-weight="700" text-anchor="middle">Central de Confort</text>
+<text x="183" y="278" font-size="15" fill="#dbeafe" font-weight="400" text-anchor="middle">Salud ambiental del hogar</text>
+<rect x="20" y="300" width="326" height="250" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="183" y="344" font-size="15" fill="#1e293b" font-weight="600" text-anchor="middle">Ingresá para ver el estado</text>
+<text x="183" y="364" font-size="15" fill="#1e293b" font-weight="600" text-anchor="middle">de tu casa</text>
+<rect x="40" y="390" width="286" height="52" rx="12" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+<circle cx="70" cy="416" r="13" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<path d="M78 410 A10 10 0 1 0 79.5 418" fill="none" stroke="#ea4335" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M70 417 L79.5 417" fill="none" stroke="#4285f4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="197" y="422" font-size="16" fill="#1e293b" font-weight="600" text-anchor="middle">Continuar con Google</text>
+<path d="M79.0 466 m0 -6 a4 4 0 0 1 8 0 v3 h1 v8 h-10 v-8 h1 z" fill="#64748b"/>
+<text x="189" y="470" font-size="12" fill="#64748b" font-weight="400" text-anchor="middle">Solo cuentas autorizadas</text>
+<text x="183" y="488" font-size="12" fill="#64748b" font-weight="400" text-anchor="middle">por el administrador</text>
+<text x="183" y="720" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="middle">v1.0 · PWA</text>
+<text x="30" y="26" font-size="14" fill="#ffffff" font-weight="600" text-anchor="start">9:41</text>
+<rect x="127" y="9" width="112" height="28" rx="14" fill="#000000"/>
+<rect x="292" y="22" width="3" height="4" rx="1" fill="#ffffff"/>
+<rect x="297" y="19" width="3" height="7" rx="1" fill="#ffffff"/>
+<rect x="302" y="16" width="3" height="10" rx="1" fill="#ffffff"/>
+<rect x="307" y="13" width="3" height="13" rx="1" fill="#ffffff"/>
+<rect x="318" y="13" width="24" height="12" rx="3" fill="none" stroke="#ffffff" stroke-width="1.2"/>
+<rect x="320" y="15" width="17" height="8" rx="1.5" fill="#ffffff"/>
+<rect x="343" y="17" width="2" height="4" rx="1" fill="#ffffff"/>
+</g></g></g>
+<g transform="translate(450,56)">
+<rect x="-3" y="120" width="4" height="40" rx="2" fill="#334155"/>
+<rect x="-3" y="180" width="4" height="60" rx="2" fill="#334155"/>
+<rect x="389" y="160" width="4" height="80" rx="2" fill="#334155"/>
+<rect x="0" y="0" width="390" height="780" rx="54" fill="#0f172a"/>
+<rect x="2" y="2" width="386" height="776" rx="52" fill="none" stroke="#334155" stroke-width="1.5"/>
+<clipPath id="clip2"><rect x="0" y="0" width="366" height="756" rx="42"/></clipPath>
+<g transform="translate(12,12)"><g clip-path="url(#clip2)">
+<rect x="0" y="0" width="366" height="756" rx="0" fill="#f4f6fb"/>
+<rect x="0" y="0" width="366" height="330" fill="url(#lg)"/>
+<circle cx="336" cy="60" r="80" fill="#ffffff" opacity="0.06"/>
+<circle cx="30" cy="300" r="60" fill="#ffffff" opacity="0.06"/>
+<g transform="translate(139,110) scale(0.88)"><rect x="0" y="0" width="100" height="100" rx="24" fill="#2563eb"/>
+<path d="M20 52 L50 26 L80 52 L80 80 L20 80 Z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M50 74 C34 70 34 52 50 42 C66 52 66 70 50 74 Z" fill="#4ade80"/>
+<line x1="50" y1="74" x2="50" y2="56" stroke="#166534" stroke-width="3" stroke-linecap="round"/>
+</g>
+<text x="183" y="250" font-size="26" fill="#ffffff" font-weight="700" text-anchor="middle">Central de Confort</text>
+<text x="183" y="278" font-size="15" fill="#dbeafe" font-weight="400" text-anchor="middle">Salud ambiental del hogar</text>
+<rect x="20" y="300" width="326" height="330" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="40" y="334" width="286" height="96" rx="12" fill="#fee2e2" stroke="#fecaca" stroke-width="1"/>
+<circle cx="64" cy="360" r="11" fill="#dc2626"/>
+<text x="64" y="365" font-size="15" fill="#ffffff" font-weight="700" text-anchor="middle">!</text>
+<text x="84" y="358" font-size="14" fill="#dc2626" font-weight="700" text-anchor="start">Acceso denegado:</text>
+<text x="84" y="378" font-size="13" fill="#991b1b" font-weight="400" text-anchor="start">ana@gmail.com no está en la</text>
+<text x="84" y="396" font-size="13" fill="#991b1b" font-weight="400" text-anchor="start">lista de cuentas</text>
+<text x="84" y="414" font-size="13" fill="#991b1b" font-weight="400" text-anchor="start">autorizadas.</text>
+<rect x="40" y="452" width="286" height="50" rx="12" fill="#2563eb"/>
+<text x="183" y="482.6" font-size="16" fill="#ffffff" font-weight="600" text-anchor="middle">Probar con otra cuenta</text>
+<text x="183" y="532" font-size="12" fill="#64748b" font-weight="400" text-anchor="middle">Pedile al administrador que</text>
+<text x="183" y="550" font-size="12" fill="#64748b" font-weight="400" text-anchor="middle">agregue tu cuenta.</text>
+<text x="183" y="720" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="middle">v1.0 · PWA</text>
+<text x="30" y="26" font-size="14" fill="#ffffff" font-weight="600" text-anchor="start">9:41</text>
+<rect x="127" y="9" width="112" height="28" rx="14" fill="#000000"/>
+<rect x="292" y="22" width="3" height="4" rx="1" fill="#ffffff"/>
+<rect x="297" y="19" width="3" height="7" rx="1" fill="#ffffff"/>
+<rect x="302" y="16" width="3" height="10" rx="1" fill="#ffffff"/>
+<rect x="307" y="13" width="3" height="13" rx="1" fill="#ffffff"/>
+<rect x="318" y="13" width="24" height="12" rx="3" fill="none" stroke="#ffffff" stroke-width="1.2"/>
+<rect x="320" y="15" width="17" height="8" rx="1.5" fill="#ffffff"/>
+<rect x="343" y="17" width="2" height="4" rx="1" fill="#ffffff"/>
+</g></g></g>
+</svg>

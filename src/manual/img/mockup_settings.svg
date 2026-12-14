@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="430" height="1188" viewBox="0 0 430 1188" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<defs></defs>
+<rect x="0" y="0" width="430" height="1188" rx="0" fill="#f4f6fb"/>
+<g transform="translate(20,20)">
+<rect x="-3" y="120" width="4" height="40" rx="2" fill="#334155"/>
+<rect x="-3" y="180" width="4" height="60" rx="2" fill="#334155"/>
+<rect x="389" y="160" width="4" height="80" rx="2" fill="#334155"/>
+<rect x="0" y="0" width="390" height="1148" rx="54" fill="#0f172a"/>
+<rect x="2" y="2" width="386" height="1144" rx="52" fill="none" stroke="#334155" stroke-width="1.5"/>
+<clipPath id="clip1"><rect x="0" y="0" width="366" height="1124" rx="42"/></clipPath>
+<g transform="translate(12,12)"><g clip-path="url(#clip1)">
+<rect x="0" y="0" width="366" height="1124" rx="0" fill="#f4f6fb"/>
+<rect x="0" y="44" width="366" height="52" rx="0" fill="#ffffff"/>
+<line x1="0" y1="96" x2="366" y2="96" stroke="#e2e8f0" stroke-width="1"/>
+<g transform="translate(16,56) scale(0.28)"><rect x="0" y="0" width="100" height="100" rx="24" fill="#2563eb"/>
+<path d="M20 52 L50 26 L80 52 L80 80 L20 80 Z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M50 74 C34 70 34 52 50 42 C66 52 66 70 50 74 Z" fill="#4ade80"/>
+<line x1="50" y1="74" x2="50" y2="56" stroke="#166534" stroke-width="3" stroke-linecap="round"/>
+</g>
+<text x="52" y="76" font-size="16" fill="#1e293b" font-weight="700" text-anchor="start">Central de Confort</text>
+<circle cx="334" cy="70" r="16" fill="#dbeafe"/>
+<text x="334" y="75" font-size="14" fill="#1e40af" font-weight="700" text-anchor="middle">A</text>
+<text x="20" y="136" font-size="24" fill="#1e293b" font-weight="700" text-anchor="start">Ajustes</text>
+<text x="20" y="158" font-size="13" fill="#64748b" font-weight="400" text-anchor="start">Alertas, notificaciones y automatización</text>
+<rect x="14" y="178" width="338" height="300" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="30" y="196" width="32" height="32" rx="8" fill="#fef3c7"/>
+<text x="46" y="218" font-size="18" fill="#d97706" font-weight="800" text-anchor="middle">!</text>
+<text x="74" y="218" font-size="17" fill="#1e293b" font-weight="700" text-anchor="start">Alertas de CO₂</text>
+<text x="32" y="260" font-size="13" fill="#1e293b" font-weight="600" text-anchor="start">Advertencia</text>
+<text x="334" y="260" font-size="13" fill="#d97706" font-weight="700" text-anchor="end">1000 ppm</text>
+<rect x="32" y="274" width="302" height="6" rx="3" fill="#e2e8f0"/>
+<rect x="32" y="274" width="120.8" height="6" rx="3" fill="#d97706"/>
+<circle cx="152.8" cy="277" r="10" fill="#ffffff" stroke="#d97706" stroke-width="3"/>
+<text x="32" y="310" font-size="13" fill="#1e293b" font-weight="600" text-anchor="start">Crítico</text>
+<text x="334" y="310" font-size="13" fill="#dc2626" font-weight="700" text-anchor="end">1400 ppm</text>
+<rect x="32" y="324" width="302" height="6" rx="3" fill="#e2e8f0"/>
+<rect x="32" y="324" width="202.34" height="6" rx="3" fill="#dc2626"/>
+<circle cx="234.34" cy="327" r="10" fill="#ffffff" stroke="#dc2626" stroke-width="3"/>
+<text x="32" y="360" font-size="12" fill="#64748b" font-weight="600" text-anchor="start">Rearme por debajo de</text>
+<rect x="32" y="368" width="145" height="40" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="44" y="393" font-size="15" fill="#1e293b" font-weight="400" text-anchor="start">850</text>
+<text x="167" y="393" font-size="12" fill="#64748b" font-weight="400" text-anchor="end">ppm</text>
+<text x="189" y="360" font-size="12" fill="#64748b" font-weight="600" text-anchor="start">Recordatorio cada</text>
+<rect x="189" y="368" width="145" height="40" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="201" y="393" font-size="15" fill="#1e293b" font-weight="400" text-anchor="start">30</text>
+<text x="324" y="393" font-size="12" fill="#64748b" font-weight="400" text-anchor="end">min</text>
+<text x="32" y="434" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start">Evita alertas repetidas mientras el</text>
+<text x="32" y="450" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start">CO₂ oscila cerca del umbral.</text>
+<rect x="14" y="494" width="338" height="196" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<circle cx="46" cy="528" r="16" fill="#229ed9"/>
+<path d="M37 528 L55 520 L51 537 L45 531 Z" fill="#ffffff"/>
+<text x="74" y="534" font-size="17" fill="#1e293b" font-weight="700" text-anchor="start">Telegram</text>
+<text x="32" y="572" font-size="12" fill="#64748b" font-weight="600" text-anchor="start">IDs de chat</text>
+<rect x="32" y="580" width="302" height="40" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="44" y="605" font-size="15" fill="#1e293b" font-weight="400" text-anchor="start">123456789, 987654321</text>
+<text x="32" y="636" font-size="11" fill="#94a3b8" font-weight="400" text-anchor="start">Separá los IDs con comas.</text>
+<rect x="32" y="644" width="302" height="34" rx="10" fill="#eff6ff" stroke="#bfdbfe" stroke-width="1.5"/>
+<text x="183" y="665.55" font-size="13" fill="#1e40af" font-weight="600" text-anchor="middle">Enviar mensaje de prueba</text>
+<rect x="14" y="706" width="338" height="266" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="30" y="724" width="32" height="32" rx="8" fill="#e0f2fe"/>
+<circle cx="46" cy="740" r="7" fill="none" stroke="#0284c7" stroke-width="2.4"/>
+<text x="74" y="746" font-size="17" fill="#1e293b" font-weight="700" text-anchor="start">Automatización de clima</text>
+<rect x="30" y="776" width="306" height="82" rx="12" fill="#f8fafc" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="42" y="790" width="4" height="54" rx="2" fill="#0284c7"/>
+<text x="58" y="806" font-size="15" fill="#1e293b" font-weight="700" text-anchor="start">Verano (frío)</text>
+<text x="58" y="824" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">Objetivo 24 °C</text>
+<text x="58" y="841" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">banda ±1 °C · mínimo 10 min</text>
+<rect x="274" y="790" width="46" height="26" rx="13" fill="#16a34a"/>
+<circle cx="307" cy="803" r="10" fill="#ffffff"/>
+<text x="297" y="832" font-size="11" fill="#16a34a" font-weight="600" text-anchor="middle">Activa</text>
+<rect x="30" y="870" width="306" height="82" rx="12" fill="#f4f6fb" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="42" y="884" width="4" height="54" rx="2" fill="#cbd5e1"/>
+<text x="58" y="900" font-size="15" fill="#1e293b" font-weight="700" text-anchor="start">Invierno (calor)</text>
+<text x="58" y="918" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">Objetivo 21 °C</text>
+<text x="58" y="935" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">banda ±1 °C · mínimo 10 min</text>
+<rect x="274" y="884" width="46" height="26" rx="13" fill="#cbd5e1"/>
+<circle cx="287" cy="897" r="10" fill="#ffffff"/>
+<text x="297" y="926" font-size="11" fill="#64748b" font-weight="600" text-anchor="middle">Inactiva</text>
+<rect x="14" y="988" width="338" height="52" rx="14" fill="#2563eb"/>
+<text x="183" y="1019.6" font-size="16" fill="#ffffff" font-weight="600" text-anchor="middle">Guardar cambios</text>
+<rect x="0" y="1054" width="366" height="70" rx="0" fill="#ffffff"/>
+<line x1="0" y1="1054" x2="366" y2="1054" stroke="#e2e8f0" stroke-width="1"/>
+<path d="M35.75 1076 L45.75 1067 L55.75 1076 L55.75 1085 L35.75 1085 Z" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="45.75" y="1104" font-size="11" fill="#94a3b8" font-weight="500" text-anchor="middle">Inicio</text>
+<rect x="131.25" y="1066" width="12" height="21" rx="3" fill="none" stroke="#94a3b8" stroke-width="2"/>
+<circle cx="137.25" cy="1072" r="2.2" fill="#94a3b8"/>
+<line x1="135.25" y1="1079" x2="139.25" y2="1079" stroke="#94a3b8" stroke-width="2"/>
+<line x1="135.25" y1="1083" x2="139.25" y2="1083" stroke="#94a3b8" stroke-width="2"/>
+<text x="137.25" y="1104" font-size="11" fill="#94a3b8" font-weight="500" text-anchor="middle">Control</text>
+<circle cx="221.75" cy="1083" r="2.6" fill="#94a3b8"/>
+<path d="M221.75 1075 A8 8 0 0 1 229.75 1083" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M221.75 1068 A15 15 0 0 1 236.75 1083" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="228.75" y="1104" font-size="11" fill="#94a3b8" font-weight="500" text-anchor="middle">Seteo IR</text>
+<rect x="294.25" y="1062" width="52" height="28" rx="14" fill="#eff6ff"/>
+<circle cx="320.25" cy="1076" r="8" fill="none" stroke="#2563eb" stroke-width="4" stroke-dasharray="3.2 3.1"/>
+<circle cx="320.25" cy="1076" r="6" fill="none" stroke="#2563eb" stroke-width="2"/>
+<circle cx="320.25" cy="1076" r="2" fill="#2563eb"/>
+<text x="320.25" y="1104" font-size="11" fill="#2563eb" font-weight="700" text-anchor="middle">Ajustes</text>
+<rect x="123" y="1115" width="120" height="4" rx="2" fill="#0f172a"/>
+<text x="30" y="26" font-size="14" fill="#1e293b" font-weight="600" text-anchor="start">9:41</text>
+<rect x="127" y="9" width="112" height="28" rx="14" fill="#000000"/>
+<rect x="292" y="22" width="3" height="4" rx="1" fill="#1e293b"/>
+<rect x="297" y="19" width="3" height="7" rx="1" fill="#1e293b"/>
+<rect x="302" y="16" width="3" height="10" rx="1" fill="#1e293b"/>
+<rect x="307" y="13" width="3" height="13" rx="1" fill="#1e293b"/>
+<rect x="318" y="13" width="24" height="12" rx="3" fill="none" stroke="#1e293b" stroke-width="1.2"/>
+<rect x="320" y="15" width="17" height="8" rx="1.5" fill="#1e293b"/>
+<rect x="343" y="17" width="2" height="4" rx="1" fill="#1e293b"/>
+</g></g></g>
+</svg>

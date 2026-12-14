@@ -1,0 +1,23 @@
+[Unit]
+Description=Central de Confort y Salud Ambiental (backend FastAPI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=central
+Group=dialout
+WorkingDirectory=/opt/central-confort/backend
+EnvironmentFile=/opt/central-confort/backend/.env
+ExecStart=/opt/central-confort/.venv/bin/uvicorn presentation.main:app --host 127.0.0.1 --port 8000 --proxy-headers
+Restart=always
+RestartSec=5
+# Endurecimiento básico
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/central-confort/backend/data /var/backups/central-confort
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
