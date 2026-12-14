@@ -1,0 +1,118 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="430" height="920" viewBox="0 0 430 920" font-family="Segoe UI, Roboto, Helvetica, Arial, sans-serif">
+<defs></defs>
+<rect x="0" y="0" width="430" height="920" rx="0" fill="#f4f6fb"/>
+<g transform="translate(20,20)">
+<rect x="-3" y="120" width="4" height="40" rx="2" fill="#334155"/>
+<rect x="-3" y="180" width="4" height="60" rx="2" fill="#334155"/>
+<rect x="389" y="160" width="4" height="80" rx="2" fill="#334155"/>
+<rect x="0" y="0" width="390" height="880" rx="54" fill="#0f172a"/>
+<rect x="2" y="2" width="386" height="876" rx="52" fill="none" stroke="#334155" stroke-width="1.5"/>
+<clipPath id="clip3"><rect x="0" y="0" width="366" height="856" rx="42"/></clipPath>
+<g transform="translate(12,12)"><g clip-path="url(#clip3)">
+<rect x="0" y="0" width="366" height="856" rx="0" fill="#f4f6fb"/>
+<rect x="0" y="44" width="366" height="52" rx="0" fill="#ffffff"/>
+<line x1="0" y1="96" x2="366" y2="96" stroke="#e2e8f0" stroke-width="1"/>
+<g transform="translate(16,56) scale(0.28)"><rect x="0" y="0" width="100" height="100" rx="24" fill="#2563eb"/>
+<path d="M20 52 L50 26 L80 52 L80 80 L20 80 Z" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M50 74 C34 70 34 52 50 42 C66 52 66 70 50 74 Z" fill="#4ade80"/>
+<line x1="50" y1="74" x2="50" y2="56" stroke="#166534" stroke-width="3" stroke-linecap="round"/>
+</g>
+<text x="52" y="76" font-size="16" fill="#1e293b" font-weight="700" text-anchor="start">Central de Confort</text>
+<circle cx="334" cy="70" r="16" fill="#dbeafe"/>
+<text x="334" y="75" font-size="14" fill="#1e40af" font-weight="700" text-anchor="middle">A</text>
+<rect x="14" y="110" width="338" height="226" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="32" y="140" font-size="16" fill="#1e293b" font-weight="700" text-anchor="start">Calidad del aire</text>
+<rect x="192" y="124" width="132.85" height="24" rx="12" fill="#dcfce7"/>
+<circle cx="204" cy="136" r="4" fill="#16a34a"/>
+<text x="213" y="139.85" font-size="11" fill="#16a34a" font-weight="600" text-anchor="start">Arduino conectado</text>
+<circle cx="110" cy="234" r="72" fill="#dcfce7"/>
+<circle cx="110" cy="234" r="58" fill="#16a34a"/>
+<circle cx="110" cy="234" r="50" fill="none" stroke="#ffffff" stroke-width="2" opacity="0.5"/>
+<text x="110" y="238" font-size="31.9" fill="#ffffff" font-weight="800" text-anchor="middle">620</text>
+<text x="110" y="258.36" font-size="12.76" fill="#ffffff" font-weight="600" text-anchor="middle">ppm</text>
+<text x="196" y="210" font-size="20" fill="#16a34a" font-weight="700" text-anchor="start">Aire óptimo</text>
+<text x="196" y="232" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">CO₂ en nivel saludable.</text>
+<text x="196" y="249" font-size="12" fill="#64748b" font-weight="400" text-anchor="start">No hace falta ventilar.</text>
+<circle cx="202" cy="272" r="5" fill="#16a34a"/>
+<text x="214" y="276" font-size="11" fill="#64748b" font-weight="400" text-anchor="start">&lt; 1000 ppm</text>
+<circle cx="202" cy="290" r="5" fill="#d97706"/>
+<text x="214" y="294" font-size="11" fill="#64748b" font-weight="400" text-anchor="start">1000–1400 ppm</text>
+<circle cx="202" cy="308" r="5" fill="#dc2626"/>
+<text x="214" y="312" font-size="11" fill="#64748b" font-weight="400" text-anchor="start">&gt; 1400 ppm</text>
+<rect x="14" y="350" width="163" height="88" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<circle cx="40" cy="378" r="12" fill="#ea580c" opacity="0.15"/>
+<circle cx="40" cy="378" r="5" fill="#ea580c"/>
+<text x="60" y="383" font-size="13" fill="#64748b" font-weight="600" text-anchor="start">Temperatura</text>
+<text x="32" y="422" font-size="28" fill="#1e293b" font-weight="700" text-anchor="start">23.4</text>
+<text x="99.6" y="422" font-size="15" fill="#64748b" font-weight="600" text-anchor="start">°C</text>
+<rect x="189" y="350" width="163" height="88" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<circle cx="215" cy="378" r="12" fill="#0891b2" opacity="0.15"/>
+<circle cx="215" cy="378" r="5" fill="#0891b2"/>
+<text x="235" y="383" font-size="13" fill="#64748b" font-weight="600" text-anchor="start">Humedad</text>
+<text x="207" y="422" font-size="28" fill="#1e293b" font-weight="700" text-anchor="start">48</text>
+<text x="243.8" y="422" font-size="15" fill="#64748b" font-weight="600" text-anchor="start">%</text>
+<rect x="14" y="452" width="338" height="112" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="32" y="480" font-size="15" fill="#1e293b" font-weight="700" text-anchor="start">Otros ambientes (LoRa)</text>
+<circle cx="38" cy="506" r="4" fill="#16a34a"/>
+<text x="50" y="511" font-size="14" fill="#1e293b" font-weight="500" text-anchor="start">Dormitorio</text>
+<text x="334" y="511" font-size="14" fill="#1e293b" font-weight="600" text-anchor="end">21.0 °C · 55 %</text>
+<line x1="32" y1="520" x2="334" y2="520" stroke="#f1f5f9" stroke-width="1"/>
+<circle cx="38" cy="536" r="4" fill="#16a34a"/>
+<text x="50" y="541" font-size="14" fill="#1e293b" font-weight="500" text-anchor="start">Estudio</text>
+<text x="334" y="541" font-size="14" fill="#1e293b" font-weight="600" text-anchor="end">22.3 °C · 50 %</text>
+<rect x="14" y="578" width="338" height="190" rx="16" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+<text x="32" y="606" font-size="15" fill="#1e293b" font-weight="700" text-anchor="start">Historial de CO₂</text>
+<rect x="184" y="588" width="54.4" height="26" rx="13" fill="#2563eb"/>
+<text x="211.2" y="605.2" font-size="12" fill="#ffffff" font-weight="600" text-anchor="middle">24 h</text>
+<rect x="244.4" y="588" width="67.6" height="26" rx="13" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+<text x="278.2" y="605.2" font-size="12" fill="#1e293b" font-weight="500" text-anchor="middle">7 días</text>
+<line x1="32" y1="628" x2="334" y2="628" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="32" y1="655.5" x2="334" y2="655.5" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="32" y1="683" x2="334" y2="683" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="32" y1="710.5" x2="334" y2="710.5" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="32" y1="738" x2="334" y2="738" stroke="#f1f5f9" stroke-width="1"/>
+<line x1="32" y1="683" x2="334" y2="683" stroke="#d97706" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="296" y="666" width="38" height="15" rx="0" fill="#ffffff"/>
+<text x="332" y="678" font-size="11" fill="#d97706" font-weight="700" text-anchor="end">1000</text>
+<line x1="32" y1="646.333" x2="334" y2="646.333" stroke="#dc2626" stroke-width="1.5" stroke-dasharray="6 4"/>
+<rect x="296" y="629.333" width="38" height="15" rx="0" fill="#ffffff"/>
+<text x="332" y="641.333" font-size="11" fill="#dc2626" font-weight="700" text-anchor="end">1400</text>
+<path d="M32.0 725.2 L45.1 723.3 L58.3 719.7 L71.4 716.0 L84.5 710.5 L97.7 699.5 L110.8 692.2 L123.9 687.6 L137.0 694.0 L150.2 705.0 L163.3 712.3 L176.4 715.1 L189.6 710.5 L202.7 703.2 L215.8 695.8 L229.0 681.2 L242.1 675.7 L255.2 686.7 L268.3 699.5 L281.5 710.5 L294.6 716.0 L307.7 718.8 L320.9 719.7 L334.0 717.8 L334 738 L32 738 Z" fill="#2563eb" opacity="0.10"/>
+<path d="M32.0 725.2 L45.1 723.3 L58.3 719.7 L71.4 716.0 L84.5 710.5 L97.7 699.5 L110.8 692.2 L123.9 687.6 L137.0 694.0 L150.2 705.0 L163.3 712.3 L176.4 715.1 L189.6 710.5 L202.7 703.2 L215.8 695.8 L229.0 681.2 L242.1 675.7 L255.2 686.7 L268.3 699.5 L281.5 710.5 L294.6 716.0 L307.7 718.8 L320.9 719.7 L334.0 717.8" fill="none" stroke="#2563eb" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="334" cy="717.833" r="4.5" fill="#2563eb" stroke="#ffffff" stroke-width="2"/>
+<text x="32" y="756" font-size="10" fill="#94a3b8" font-weight="400" text-anchor="start">00 h</text>
+<text x="107.5" y="756" font-size="10" fill="#94a3b8" font-weight="400" text-anchor="middle">06 h</text>
+<text x="183" y="756" font-size="10" fill="#94a3b8" font-weight="400" text-anchor="middle">12 h</text>
+<text x="258.5" y="756" font-size="10" fill="#94a3b8" font-weight="400" text-anchor="middle">18 h</text>
+<text x="334" y="756" font-size="10" fill="#94a3b8" font-weight="400" text-anchor="end">Ahora</text>
+<rect x="0" y="786" width="366" height="70" rx="0" fill="#ffffff"/>
+<line x1="0" y1="786" x2="366" y2="786" stroke="#e2e8f0" stroke-width="1"/>
+<rect x="19.75" y="794" width="52" height="28" rx="14" fill="#eff6ff"/>
+<path d="M35.75 808 L45.75 799 L55.75 808 L55.75 817 L35.75 817 Z" fill="none" stroke="#2563eb" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="45.75" y="836" font-size="11" fill="#2563eb" font-weight="700" text-anchor="middle">Inicio</text>
+<rect x="131.25" y="798" width="12" height="21" rx="3" fill="none" stroke="#94a3b8" stroke-width="2"/>
+<circle cx="137.25" cy="804" r="2.2" fill="#94a3b8"/>
+<line x1="135.25" y1="811" x2="139.25" y2="811" stroke="#94a3b8" stroke-width="2"/>
+<line x1="135.25" y1="815" x2="139.25" y2="815" stroke="#94a3b8" stroke-width="2"/>
+<text x="137.25" y="836" font-size="11" fill="#94a3b8" font-weight="500" text-anchor="middle">Control</text>
+<circle cx="221.75" cy="815" r="2.6" fill="#94a3b8"/>
+<path d="M221.75 807 A8 8 0 0 1 229.75 815" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M221.75 800 A15 15 0 0 1 236.75 815" fill="none" stroke="#94a3b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="228.75" y="836" font-size="11" fill="#94a3b8" font-weight="500" text-anchor="middle">Seteo IR</text>
+<circle cx="320.25" cy="808" r="8" fill="none" stroke="#94a3b8" stroke-width="4" stroke-dasharray="3.2 3.1"/>
+<circle cx="320.25" cy="808" r="6" fill="none" stroke="#94a3b8" stroke-width="2"/>
+<circle cx="320.25" cy="808" r="2" fill="#94a3b8"/>
+<text x="320.25" y="836" font-size="11" fill="#94a3b8" font-weight="500" text-anchor="middle">Ajustes</text>
+<rect x="123" y="847" width="120" height="4" rx="2" fill="#0f172a"/>
+<text x="30" y="26" font-size="14" fill="#1e293b" font-weight="600" text-anchor="start">9:41</text>
+<rect x="127" y="9" width="112" height="28" rx="14" fill="#000000"/>
+<rect x="292" y="22" width="3" height="4" rx="1" fill="#1e293b"/>
+<rect x="297" y="19" width="3" height="7" rx="1" fill="#1e293b"/>
+<rect x="302" y="16" width="3" height="10" rx="1" fill="#1e293b"/>
+<rect x="307" y="13" width="3" height="13" rx="1" fill="#1e293b"/>
+<rect x="318" y="13" width="24" height="12" rx="3" fill="none" stroke="#1e293b" stroke-width="1.2"/>
+<rect x="320" y="15" width="17" height="8" rx="1.5" fill="#1e293b"/>
+<rect x="343" y="17" width="2" height="4" rx="1" fill="#1e293b"/>
+</g></g></g>
+</svg>

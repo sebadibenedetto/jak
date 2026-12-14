@@ -1,0 +1,8 @@
+[Unit]
+Description=Respaldo de la base SQLite de la Central de Confort
+
+[Service]
+Type=oneshot
+User=central
+WorkingDirectory=/opt/central-confort/backend
+ExecStart=/opt/central-confort/.venv/bin/python scripts/backup_db.py --db data/central.db --dest /var/backups/central-confort --keep 14
