@@ -9,3 +9,5 @@ backend/logs/
 consola/botones.json
 .coda/
 installer/install.log
+develop/logs/
+develop/.state/
