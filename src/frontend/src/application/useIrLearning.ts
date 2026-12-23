@@ -16,9 +16,11 @@ export type LearningPhase =
   | "failed";
 
 const HUMAN_ERRORS: Record<string, string> = {
-  ir_timeout: "No llegó ninguna señal. Acercá el control (5–30 cm) y presioná el botón con firmeza.",
-  ir_overflow: "La señal es más larga de lo que entra en la memoria del Arduino Uno/Nano. Usá un Arduino Mega.",
-  ir_too_long: "La señal es más larga de lo que esta placa puede emitir. Usá un Arduino Mega.",
+  ir_timeout:
+    "No llegó ningún código. Acercá el control (5–30 cm) al módulo YS-IRTM. Si igual no responde, " +
+    "probablemente tu control no usa el protocolo NEC y este módulo no puede aprenderlo.",
+  ir_module_timeout: "El módulo YS-IRTM no confirmó el envío. Revisá TXD/RXD (cruzados), 5V y GND.",
+  bad_code: "El código guardado no es válido (deben ser 3 bytes NEC).",
   busy: "Ya hay otra captura en curso (¿alguien más está usando el asistente?).",
   disconnected: "El Arduino no está conectado. Revisá el cable USB.",
   not_found: "No se encontró el Arduino. Revisá el cable USB.",
@@ -45,7 +47,7 @@ export function useIrLearning() {
     const unsubscribe = live.subscribe((event) => {
       if (event.type !== "ir_learning") return;
       if (event.status === "listening") setLiveMessage("El sensor está escuchando…");
-      if (event.status === "captured") setLiveMessage(`¡Señal recibida! ${event.pulse_count} pulsos`);
+      if (event.status === "captured") setLiveMessage(`¡Código recibido! NEC ${event.hex}`);
       if (event.status === "failed") setLiveMessage(null);
     });
     return () => {

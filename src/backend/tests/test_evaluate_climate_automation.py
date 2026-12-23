@@ -19,8 +19,8 @@ from tests.fakes import (
     RecordingNotifier,
 )
 
-ON_SIGNAL = IRSignal.from_list(38, [3000, 3000, 500, 1500, 500])
-OFF_SIGNAL = IRSignal.from_list(38, [3000, 3000, 500, 500, 500])
+ON_SIGNAL = IRSignal(0x10, 0xEF, 0x01)   # "Frío 24°"
+OFF_SIGNAL = IRSignal(0x10, 0xEF, 0x02)  # "Apagar"
 
 
 @pytest.fixture

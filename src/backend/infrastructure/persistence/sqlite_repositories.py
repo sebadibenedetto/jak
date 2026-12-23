@@ -163,20 +163,20 @@ class SqliteCommandRepository(ICommandRepository):
         values = (
             command.appliance_id,
             command.name,
-            command.signal.frequency_khz,
-            json.dumps(list(command.signal.pulses)),
+            command.signal.protocol,
+            json.dumps(list(command.signal.code)),
             _to_iso(command.created_at),
         )
         with self._db.transaction() as connection:
             if command.id is None:
                 cursor = connection.execute(
-                    "INSERT INTO commands (appliance_id, name, freq, pulses, created_at) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO commands (appliance_id, name, protocol, code, created_at) VALUES (?, ?, ?, ?, ?)",
                     values,
                 )
                 command.id = cursor.lastrowid
             else:
                 connection.execute(
-                    "UPDATE commands SET appliance_id = ?, name = ?, freq = ?, pulses = ?, created_at = ? WHERE id = ?",
+                    "UPDATE commands SET appliance_id = ?, name = ?, protocol = ?, code = ?, created_at = ? WHERE id = ?",
                     (*values, command.id),
                 )
         return command
@@ -191,7 +191,7 @@ class SqliteCommandRepository(ICommandRepository):
             id=row["id"],
             appliance_id=row["appliance_id"],
             name=row["name"],
-            signal=IRSignal.from_list(row["freq"], json.loads(row["pulses"])),
+            signal=IRSignal.from_bytes(json.loads(row["code"])),
             created_at=_from_iso(row["created_at"]) or datetime.now(UTC),
         )
 

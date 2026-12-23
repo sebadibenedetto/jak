@@ -75,11 +75,9 @@ async def learn_signal(container: ContainerDep) -> CapturedSignalDTO:
     draft = await container.start_learning.execute()
     return CapturedSignalDTO(
         capture_id=draft.capture_id,
-        freq=draft.signal.frequency_khz,
-        pulse_count=draft.signal.pulse_count,
-        duration_ms=round(draft.signal.duration_ms, 1),
-        decoded=draft.decoded,
-        data=list(draft.signal.pulses),
+        protocol=draft.signal.protocol,
+        code=list(draft.signal.code),
+        hex=draft.signal.hex,
     )
 
 

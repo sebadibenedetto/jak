@@ -143,7 +143,7 @@ backend/
 │   ├── value_objects/
 │   │   ├── co2_level.py              # CO2Level + AirQuality
 │   │   ├── temperature_range.py      # TemperatureRange (objetivo ± banda)
-│   │   └── ir_signal.py              # IRSignal (frecuencia + pulsos)
+│   │   └── ir_signal.py              # IRSignal (código NEC: 3 bytes)
 │   └── ports/
 │       ├── serial_gateway.py         # ISerialGateway
 │       ├── repositories.py           # IReadingRepository, IApplianceRepository, ...

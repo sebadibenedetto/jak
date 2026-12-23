@@ -2,7 +2,7 @@
 
 ### Manual completo de ingeniería y desarrollo — Arduino + Python + React con Clean Architecture
 
-> **Para quién es este manual.** Para alguien que ya soldó, ya programó un Arduino, ya jugó con LoRa y ahora quiere construir *algo que use todos los días* en su casa. No vamos a explicarte qué es un `void loop()`, pero sí vamos a explicarte **por qué** cada decisión es la que es: por qué un transistor delante del LED IR, por qué histéresis en las alertas, por qué el dominio no importa FastAPI. La idea es que al terminar no solo tengas el sistema andando, sino que puedas modificarlo sin miedo.
+> **Para quién es este manual.** Para alguien que ya soldó, ya programó un Arduino, ya jugó con LoRa y ahora quiere construir *algo que use todos los días* en su casa. No vamos a explicarte qué es un `void loop()`, pero sí vamos a explicarte **por qué** cada decisión es la que es: por qué un transceptor infrarrojo serie en lugar de generar la portadora a mano, por qué histéresis en las alertas, por qué el dominio no importa FastAPI. La idea es que al terminar no solo tengas el sistema andando, sino que puedas modificarlo sin miedo.
 
 ---
 
@@ -58,17 +58,19 @@ Abren la ventana, el semáforo de la app pasa a verde y llega:
 
 > 🟢 Aire recuperado: CO₂ en 840 ppm.
 
-En verano, la misma central **enciende el aire acondicionado del living** cuando la temperatura pasa de 25 °C y lo apaga al llegar a 23 °C, pero **nunca dos veces en menos de 10 minutos**, para cuidar el compresor. Y desde el colectivo de vuelta a casa, cualquiera de los dos puede tocar "Frío 24°" en el celular para llegar a un ambiente fresco.
+En verano, la misma central **enciende el ventilador del living** cuando la temperatura pasa de 25 °C y lo apaga al llegar a 23 °C, pero **nunca dos veces en menos de 10 minutos**. Y desde el colectivo de vuelta a casa, cualquiera de los dos puede tocar "Encender" en el celular para prender la TV o el ventilador.
+
+> ⚠️ **Sobre los aires acondicionados:** el transceptor infrarrojo elegido (**YS-IRTM**) solo habla el protocolo **NEC**, el de la mayoría de TVs, ventiladores, tiras LED y equipos de audio. Casi todos los aires split usan protocolos propios que este módulo **no puede aprender ni emitir**. La Fase 1 te enseña a comprobar en 2 minutos qué equipos de tu casa son compatibles.
 
 Concretamente, el sistema terminado:
 
 | Capacidad | Cómo la resuelve |
 | :--- | :--- |
 | Mide CO₂ real (NDIR), temperatura y humedad | Sensor **SCD40** sobre I²C en un **Arduino** |
-| Clona cualquier control remoto infrarrojo | Receptor **KY-022** + modo aprendizaje |
-| Opera esos equipos a distancia | LED IR 940 nm con **etapa de potencia NPN** |
+| Aprende botones de controles remotos **NEC** | Transceptor serie **YS-IRTM** + modo aprendizaje |
+| Opera esos equipos a distancia | El mismo **YS-IRTM** emite el código guardado |
 | Avisa a ambos celulares | **Bot de Telegram**, con histéresis y cooldown |
-| Automatiza el clima sin dañar el compresor | Reglas Verano/Invierno con **banda muerta** y **tiempo mínimo entre ciclos** |
+| Automatiza el clima sin ciclos cortos | Reglas Verano/Invierno con **banda muerta** y **tiempo mínimo entre ciclos** |
 | Mide otros ambientes | Puente **LoRa 915 MHz** opcional (tus nodos actuales) |
 | Se usa desde cualquier celular, también fuera de casa | **PWA** + **Tailscale** o **Cloudflare Tunnel**, sin abrir puertos |
 | Solo entran ustedes dos | **Google OAuth 2.0** + lista blanca de emails |
@@ -81,14 +83,13 @@ flowchart LR
         direction LR
         subgraph NODO["Nodo sensor/actuador (100 % Arduino)"]
             SCD["SCD40<br/>CO₂ · T · HR"] -- I²C --> ARD["Arduino Uno / Nano / Mega"]
-            KY["KY-022<br/>receptor IR"] -- digital --> ARD
-            ARD -- "PWM 38 kHz" --> NPN["Etapa NPN<br/>+ LED IR 940 nm"]
+            ARD <-- "UART 9600" --> YS["YS-IRTM<br/>transceptor IR (NEC)"]
             LORA["Módulo LoRa 915 MHz<br/>(opcional)"] -- SPI --> ARD
         end
         REMOTOS["Nodos LoRa existentes<br/>(dormitorio, estudio)"] -. "915 MHz" .-> LORA
         ARD == "USB Serial<br/>NDJSON 115200" ==> BE["Backend Python<br/>FastAPI + asyncio"]
         BE <--> DB[("SQLite<br/>historial y config")]
-        NPN -. "infrarrojo" .-> AA["❄️ Aire acondicionado<br/>📺 TV · ventilador"]
+        YS -. "infrarrojo NEC" .-> AA["📺 TV · 🌀 ventilador<br/>💡 tiras LED · 🔊 audio"]
     end
     BE <== "HTTPS + WebSocket<br/>(Tailscale / Cloudflare Tunnel)" ==> FE["📱 Frontend web PWA<br/>celulares y PC"]
     BE -- "HTTPS saliente" --> TG["Telegram Bot API"]
@@ -101,7 +102,7 @@ Leé el diagrama de izquierda a derecha y vas a ver la **regla de oro** del proy
 > **Los celulares nunca hablan con el Arduino.** Hablan con el backend, y el backend es el único que habla con el Arduino.
 
 🔧 **Nota de ingeniería — ¿por qué un Arduino "tonto" y un backend "inteligente"?**
-Un Arduino Uno tiene 2 KB de RAM: no le alcanza para guardar historial, ni para TLS, ni para atender a dos celulares a la vez. Pero es **excelente** en lo que una PC hace mal: tiempos de microsegundos para generar una portadora de 38 kHz y leer un sensor sin un sistema operativo que lo interrumpa. Dividimos el trabajo según las fortalezas de cada uno: el Arduino es un **periférico de tiempo real** con un contrato de mensajes simple; la PC tiene la memoria, la base de datos, la seguridad y las reglas de negocio. Además, si mañana cambiás el Arduino de lugar o de modelo, ninguna regla de negocio se toca.
+Un Arduino Uno tiene 2 KB de RAM: no le alcanza para guardar historial, ni para TLS, ni para atender a dos celulares a la vez. Pero es **excelente** en lo que una PC hace mal: hablar con módulos electrónicos simples (I²C, UART a 5 V, SPI) y atenderlos en tiempo real sin un sistema operativo que lo interrumpa. Dividimos el trabajo según las fortalezas de cada uno: el Arduino es un **periférico de tiempo real** con un contrato de mensajes simple; la PC tiene la memoria, la base de datos, la seguridad y las reglas de negocio. Además, si mañana cambiás el Arduino de lugar o de modelo, ninguna regla de negocio se toca.
 
 ## 0.3 Mapa de fases
 
@@ -121,7 +122,7 @@ flowchart TD
 
 | Fase | Objetivo | Resultado visible | Depende de | Tiempo estimado |
 | :--- | :--- | :--- | :--- | :--- |
-| 1 | Montar y cablear el hardware sin dudas eléctricas | El LED IR se ve violeta en la cámara del celular | — | 1 fin de semana |
+| 1 | Montar y cablear el hardware sin dudas eléctricas | El Monitor Serie muestra el código NEC del control de la TV | — | 1 fin de semana |
 | 2 | Firmware + consola Python | Leés el CO₂ en la terminal y apagás el aire desde la PC | 1 | 1–2 fines de semana |
 | 3 | Diseñar la arquitectura | Árbol de carpetas y diagrama de capas claros | 2 | 1 tarde |
 | 4 | Backend completo | Las alertas llegan a Telegram; la API responde | 2, 3 | 3–4 fines de semana |
@@ -129,7 +130,7 @@ flowchart TD
 | 6 | Producción | Funciona 24/7, desde la calle, con login de Google | 5 | 1–2 fines de semana |
 
 🔧 **Nota de ingeniería — ¿por qué una consola antes de la web?**
-Si construís la web directamente y "el aire no responde", ¿de quién es la culpa? ¿Del LED, del transistor, del firmware, del parser serie, del backend, del WebSocket o del botón de React? Con la consola de la Fase 2 eliminás seis sospechosos de golpe: si la consola apaga el aire, **el hardware y el firmware están bien**, y cualquier problema posterior es de software de alto nivel. Es el mismo principio que medir con el multímetro por tramos.
+Si construís la web directamente y "la TV no responde", ¿de quién es la culpa? ¿Del YS-IRTM, del cableado TX/RX, del firmware, del parser serie, del backend, del WebSocket o del botón de React? Con la consola de la Fase 2 eliminás seis sospechosos de golpe: si la consola apaga la TV, **el hardware y el firmware están bien**, y cualquier problema posterior es de software de alto nivel. Es el mismo principio que medir con el multímetro por tramos.
 
 🏆 **Hito desbloqueado — Sección 0:** podés explicarle a tu pareja, en un minuto y con el diagrama de arriba, qué va a hacer el sistema y por qué los celulares nunca se conectan al Arduino.
 
@@ -146,7 +147,7 @@ Si construís la web directamente y "el aire no responde", ¿de quién es la cul
 
 # Fase 1 — Armado y documentación del hardware
 
-> **Objetivo:** tener todo el hardware conectado sobre una protoboard, con cada cable justificado y cada valor de resistencia calculado. Al final de esta fase todavía no hay firmware "de verdad": solo comprobamos que nada se calienta y que el LED IR emite.
+> **Objetivo:** tener todo el hardware conectado sobre una protoboard, con cada cable justificado. Al final de esta fase todavía no hay firmware "de verdad": solo comprobamos que el transceptor infrarrojo habla con el Arduino y que nada se calienta.
 
 ## 1.1 Lista de materiales (BOM)
 
@@ -154,25 +155,24 @@ Si construís la web directamente y "el aire no responde", ¿de quién es la cul
 
 | # | Componente | Cant. | Función | Qué revisar al comprarlo |
 | :-- | :--- | :-: | :--- | :--- |
-| 1 | **Arduino Uno R3** o **Nano** (ATmega328P) | 1 | Cerebro del nodo | Original o clon con CH340: ambos sirven. Si tus aires tienen tramas muy largas, preferí directamente el **Mega 2560** (ver 2.4). |
-| 1b | **Arduino Mega 2560** (alternativa recomendada) | — | Igual, con 8 KB de SRAM | Ideal para aires acondicionados con tramas de 200–450 pulsos. |
+| 1 | **Arduino Uno R3** o **Nano** (ATmega328P) | 1 | Cerebro del nodo | Original o clon con CH340: ambos sirven. |
+| 1b | **Arduino Mega 2560** (alternativa) | — | Igual, con 4 UART por hardware y 8 KB de SRAM | Útil si vas a sumar muchos periféricos (LoRa, display, más sensores). |
 | 2 | **Módulo SCD40** (Sensirion) | 1 | CO₂ NDIR + temperatura + humedad | Que diga **SCD40/SCD41** (NDIR fotoacústico) y no "eCO₂" (los SGP30/CCS811 *estiman* el CO₂, no lo miden). Que el módulo acepte 5 V (casi todos: el chip admite 2,4–5,5 V). |
-| 3 | **KY-022** (receptor HX1838 / VS1838B) | 1 | Captura señales IR de 38 kHz | Que sea el módulo de 3 pines con LED indicador. |
-| 4 | **KY-005** o **LED IR 940 nm de 5 mm** (TSAL6200, IR333-A o similar) | 1–2 | Emisor IR | Longitud de onda **940 nm** (la de los controles). Si podés, comprá un TSAL6200 suelto: tiene hoja de datos clara (1 A pulsado). |
-| 5 | **Transistor NPN 2N2222A** (TO-92) | 1 | Etapa de potencia del LED IR | Alternativa: **BC337** (800 mA). El **BC547** sirve solo bajando la corriente (ver 1.4). |
-| 6 | Cable **USB** de datos | 1 | Alimentación + comunicación serie | ¡Que sea de **datos**! Muchos cables de carga no tienen los hilos D+/D−. |
+| 3 | **Transceptor IR serie YS-IRTM** ("NEC Infrared Codec Module") | 1 | Recibe **y** emite infrarrojo; se comunica por **UART** | 4 pines `GND · RXD · TXD · 5V`. Trae su propio microcontrolador, receptor de 38 kHz y LED emisor. **Solo trabaja con el protocolo NEC** (ver 1.2). |
+| 4 | Cable **USB** de datos | 1 | Alimentación + comunicación serie con la PC | ¡Que sea de **datos**! Muchos cables de carga no tienen los hilos D+/D−. |
 
 ### Componentes pasivos y de armado
 
 | # | Componente | Cant. | Uso |
 | :-- | :--- | :-: | :--- |
-| 7 | Resistencia **1 kΩ** ¼ W | 1 | Base del transistor (limita la corriente del pin) |
-| 8 | Resistencia **33 Ω** ¼ W (o ½ W) | 1 | Limitadora del LED IR (~100 mA pulsados) |
-| 9 | Capacitor electrolítico **100 µF / 16 V** | 1 | Reserva de energía local para los pulsos del LED |
-| 10 | Capacitor cerámico **100 nF** | 2 | Desacople junto al SCD40 y al KY-022 (opcional pero recomendado) |
-| 11 | Protoboard de 830 puntos | 1 | Prototipo |
-| 12 | Cables Dupont macho-macho y macho-hembra | 20 | Conexiones |
-| 13 | Placa perforada + headers hembra | 1 | Versión definitiva (Fase 6) |
+| 5 | Capacitor cerámico **100 nF** | 2 | Desacople junto al SCD40 y al YS-IRTM (opcional pero recomendado) |
+| 6 | Capacitor electrolítico **47–100 µF / 16 V** | 1 | Reserva local junto al YS-IRTM para los picos del LED (opcional) |
+| 7 | Protoboard de 830 puntos | 1 | Prototipo |
+| 8 | Cables Dupont macho-macho y macho-hembra | 15 | Conexiones |
+| 9 | Placa perforada + headers hembra | 1 | Versión definitiva (Fase 6) |
+| 10 | (Opcional) **LED IR 940 nm** + cable de 1–2 m | 1 | Extender el emisor hacia el equipo si el módulo queda lejos (ver Desafío) |
+
+> 🧹 **Lo que ya no hace falta:** con el YS-IRTM desaparecen el KY-022, el KY-005, el transistor NPN, las resistencias de base y limitadora, y la librería IRremote. El módulo resuelve internamente la etapa de potencia del LED y la demodulación de 38 kHz.
 
 ### Opcionales (puente LoRa)
 
@@ -187,12 +187,47 @@ Si construís la web directamente y "el aire no responde", ¿de quién es la cul
 
 | Módulo | Alimentación | Protocolo | Consumo típico | Precauciones |
 | :--- | :--- | :--- | :--- | :--- |
-| **Arduino Uno/Nano** | 5 V por USB | — | ~45 mA | Pines: máx. **20 mA recomendados** (40 mA absoluto) por pin |
+| **Arduino Uno/Nano** | 5 V por USB | — | ~45 mA | Pines: máx. **20 mA recomendados** por pin |
 | **SCD40** | 2,4–5,5 V (usamos **5 V**) | **I²C**, dirección `0x62`, hasta 100 kHz | ~15 mA promedio, picos de ~115 mA a 5 V | Bus I²C corto (< 50 cm con Dupont). Necesita **aire libre alrededor** y alejarse del aire acondicionado |
-| **KY-022** | 2,7–5,5 V | **Digital**, salida activa en bajo, señal **ya demodulada** | ~1,5 mA | El orden de pines varía entre fabricantes: **leé la serigrafía** (S, +, −) |
-| **LED IR 940 nm** (TSAL6200) | Vf ≈ 1,35 V @ 100 mA | **PWM/IR**: portadora de 38 kHz modulada | 100 mA pulsados (1 A máx. en pulsos de 100 µs) | Nunca en continua a 100 mA: solo en ráfagas (como hace un control remoto) |
-| **2N2222A** | — | — | Ic máx. 600 mA, hFE ≥ 75 a 150 mA | Pinout TO-92 más común: **E-B-C** mirando la cara plana. **Verificalo en la hoja de datos de tu fabricante** |
+| **YS-IRTM** | **5 V** | **UART TTL 5 V, 9600 8N1** (fábrica). IR: **NEC**, 38 kHz | ~5 mA en reposo; picos de decenas de mA al emitir | **TXD/RXD cruzados**. Lógica de 5 V: ideal para Arduino AVR. Alcance típico 5–8 m con línea de vista |
 | **SX1276 (opcional)** | **3,3 V** | **SPI** | 10 mA RX / 120 mA TX | 5 V en VCC o en sus pines lo destruye |
+
+### El YS-IRTM por dentro: un "control remoto con puerto serie"
+
+```mermaid
+flowchart LR
+    subgraph YS["Módulo YS-IRTM"]
+        RX38["Receptor IR 38 kHz<br/>(demodula)"] --> MCU["Microcontrolador<br/>decodificador/codificador NEC"]
+        MCU --> DRV["Etapa de potencia<br/>+ LED IR 940 nm"]
+        MCU <--> UART["UART 9600 8N1<br/>TXD · RXD"]
+    end
+    CTRL["🎮 Control remoto NEC"] -. "infrarrojo" .-> RX38
+    DRV -. "infrarrojo" .-> EQ["📺 TV · ventilador · tira LED"]
+    UART <--> ARD["Arduino"]
+```
+
+**Su "protocolo" serie** (bytes crudos, no texto):
+
+| Dirección | Bytes | Significado |
+| :--- | :--- | :--- |
+| Arduino → módulo | `A1 F1 xx yy zz` | Emitir el código NEC `xx yy zz`. `A1` = dirección del módulo (de fábrica), `F1` = "emitir" |
+| Módulo → Arduino | `F1` | Confirmación: "lo emití" |
+| Módulo → Arduino | `xx yy zz` | "Recibí del aire este código NEC" (cada vez que alguien aprieta un botón cerca) |
+| Arduino → módulo | `A1 F2 nn 00 00` | Cambiar la dirección del módulo a `nn` (responde `F2`) |
+| Arduino → módulo | `A1 F3 bb 00 00` | Cambiar velocidad: `01`=4800, `02`=9600, `03`=19200, `04`=57600 (responde `F3`) |
+
+`xx yy zz` son los 3 bytes **útiles** de NEC: **dirección alta**, **dirección baja** (identifican al equipo) y **comando** (identifica el botón). El cuarto byte de NEC (el comando invertido, que sirve de control de errores) lo agrega y verifica el propio módulo. `FA` es una dirección universal por si olvidás la que configuraste.
+
+🔧 **Nota de ingeniería — la gran limitación: solo NEC.** NEC es el protocolo más común en controles "de 1 botón = 1 orden": TVs genéricas, decodificadores, ventiladores, tiras y lámparas LED, equipos de audio, proyectores económicos. Pero **la mayoría de los aires acondicionados** (Samsung, LG, BGH, Surrey, Gree, Daikin, Midea…) **no usan NEC**: mandan en cada botón todo el estado del equipo (modo, temperatura, ventilador, swing, hora) en tramas propietarias de 100 a 450 pulsos. El YS-IRTM **ignora** esas tramas: no las puede aprender ni emitir.
+
+| Equipo | ¿Funciona con el YS-IRTM? | Cómo saberlo |
+| :--- | :--- | :--- |
+| TV, decodificador, proyector | Casi siempre | Con el **Hito de esta fase**: si al apretar un botón llegan 3 bytes, es NEC |
+| Ventilador de techo/pie con control IR | Frecuentemente | Ídem |
+| Tiras/lámparas LED con control de 24/44 teclas | Sí (son NEC típicos) | Ídem |
+| **Aire acondicionado split** | **Rara vez** | Si no llega nada al apretar botones, no es NEC |
+
+Esta decisión de diseño está tomada a conciencia: **hardware más simple** (sin transistor ni cálculos) y **firmware más liviano** (sin buffers de tramas largas), a cambio de controlar solo equipos NEC. Si tu aire no es NEC, la automatización Verano/Invierno de la Fase 4 sigue funcionando con cualquier equipo NEC (un ventilador o un caloventor con control remoto, por ejemplo), y el resto del sistema (CO₂, alertas, dashboard, LoRa) no cambia en nada.
 
 🔧 **Nota de ingeniería — ¿Por qué un SCD40 y no un MQ-135?**
 Los sensores MQ-x miden "gases reductores" en general y se calibran a ojo; los SGP30/CCS811 **calculan** un "eCO₂" a partir de compuestos orgánicos volátiles. El SCD40 usa **espectroscopía fotoacústica NDIR**: dispara luz infrarroja de la longitud de onda que absorbe *específicamente* el CO₂ y mide la presión acústica resultante. Es una medición física real (±50 ppm + 5 %), que es justamente lo que necesitás para decidir "abrí la ventana".
@@ -222,20 +257,18 @@ flowchart TB
 
 ![Cableado en protoboard](img/hardware_breadboard.svg)
 
-*Figura 1.1 — Vista de protoboard. Colores: rojo = 5 V, negro = GND, azul = SDA, amarillo = SCL, verde = señal.*
+*Figura 1.1 — Vista de protoboard. Colores: rojo = 5 V, negro = GND, azul = SDA, amarillo = SCL, verde = TXD del módulo → D8, naranja = RXD del módulo ← D9.*
 
 ```mermaid
 flowchart LR
-    subgraph USB["🔌 USB de la PC (5 V, 500 mA)"]
-    end
-    USB --> ARD
-    subgraph ARD["Arduino Uno / Nano / Mega"]
+    USB["🔌 USB de la PC<br/>5 V · 500 mA"] --> V5
+    subgraph ARD["Arduino Uno / Nano"]
         V5["5V"]
         GND["GND"]
-        SDA["SDA<br/>(A4 · Mega 20)"]
-        SCL["SCL<br/>(A5 · Mega 21)"]
-        D4["D4"]
-        D3["D3"]
+        SDA["A4 · SDA"]
+        SCL["A5 · SCL"]
+        D8["D8 · RX AltSoftSerial"]
+        D9["D9 · TX AltSoftSerial"]
     end
     subgraph SCD["SCD40"]
         S_VCC["VCC"]
@@ -243,29 +276,20 @@ flowchart LR
         S_SDA["SDA"]
         S_SCL["SCL"]
     end
-    subgraph KY["KY-022"]
-        K_S["S"]
-        K_P["+"]
-        K_N["−"]
-    end
-    subgraph IR["Etapa emisora IR"]
-        RB["R base 1 kΩ"]
-        Q["2N2222A"]
-        RL["R 33 Ω"]
-        LED["LED IR 940 nm"]
-        C["C 100 µF"]
+    subgraph YS["YS-IRTM"]
+        Y_5V["5V"]
+        Y_GND["GND"]
+        Y_TXD["TXD"]
+        Y_RXD["RXD"]
     end
     V5 -- "5 V" --> S_VCC
     GND -- "GND" --> S_GND
     SDA <-- "datos I²C" --> S_SDA
     SCL -- "reloj I²C" --> S_SCL
-    V5 -- "5 V" --> K_P
-    GND -- "GND" --> K_N
-    K_S -- "señal IR demodulada" --> D4
-    D3 -- "PWM 38 kHz" --> RB --> Q
-    V5 -- "5 V" --> RL --> LED --> Q
-    Q -- "emisor" --> GND
-    V5 --- C --- GND
+    V5 -- "5 V" --> Y_5V
+    GND -- "GND" --> Y_GND
+    Y_TXD -- "UART 9600: códigos recibidos" --> D8
+    D9 -- "UART 9600: A1 F1 xx yy zz" --> Y_RXD
 ```
 
 ### Tabla estricta pin a pin — Arduino Uno y Nano
@@ -274,18 +298,14 @@ flowchart LR
 
 | Módulo | Pin del módulo | Componente intermedio | Pin del Arduino Uno / Nano | Tensión | Color sugerido |
 | :--- | :--- | :--- | :--- | :-: | :--- |
-| SCD40 | VCC | — | **5V** | 5 V | Rojo |
+| SCD40 | VCC | (100 nF a GND, opcional) | **5V** | 5 V | Rojo |
 | SCD40 | GND | — | **GND** | 0 V | Negro |
 | SCD40 | SDA | — (pull-ups del módulo) | **A4** (SDA) | 5 V lógico | Azul |
 | SCD40 | SCL | — (pull-ups del módulo) | **A5** (SCL) | 5 V lógico | Amarillo |
-| KY-022 | + | — | **5V** | 5 V | Rojo |
-| KY-022 | − | — | **GND** | 0 V | Negro |
-| KY-022 | S | — | **D4** | 5 V lógico (activo en bajo) | Verde |
-| Etapa IR | Base del 2N2222A | Resistencia **1 kΩ** en serie | **D3** | 5 V lógico | Verde |
-| Etapa IR | Emisor del 2N2222A | — | **GND** | 0 V | Negro |
-| Etapa IR | Colector del 2N2222A | → **cátodo** (K, pata corta) del LED IR | — | — | — |
-| Etapa IR | **Ánodo** (A, pata larga) del LED IR | Resistencia **33 Ω** en serie | **5V** | 5 V | Rojo |
-| Etapa IR | Capacitor 100 µF (+) / (−) | Lo más cerca posible de la R de 33 Ω | **5V** / **GND** | 5 V | Rojo / Negro |
+| YS-IRTM | 5V | (100 nF + 47–100 µF a GND, opcional) | **5V** | 5 V | Rojo |
+| YS-IRTM | GND | — | **GND** | 0 V | Negro |
+| YS-IRTM | **TXD** (sale del módulo) | — | **D8** (RX de AltSoftSerial, fijo) | 5 V lógico | Verde |
+| YS-IRTM | **RXD** (entra al módulo) | — | **D9** (TX de AltSoftSerial, fijo) | 5 V lógico | Naranja |
 
 ### Tabla estricta pin a pin — Arduino Mega 2560
 
@@ -294,71 +314,30 @@ flowchart LR
 | SCD40 | VCC / GND | — | **5V** / **GND** | 5 V / 0 V |
 | SCD40 | SDA | — | **20** (SDA) | 5 V lógico |
 | SCD40 | SCL | — | **21** (SCL) | 5 V lógico |
-| KY-022 | + / − | — | **5V** / **GND** | 5 V / 0 V |
-| KY-022 | S | — | **D4** | 5 V lógico |
-| Etapa IR | Base | **1 kΩ** | **D3** | 5 V lógico |
-| Etapa IR | Emisor / LED+33 Ω / 100 µF | igual que en el Uno | **GND** / **5V** | 0 V / 5 V |
+| YS-IRTM | 5V / GND | — | **5V** / **GND** | 5 V / 0 V |
+| YS-IRTM | **TXD** | — | **19** (RX1, `Serial1`) | 5 V lógico |
+| YS-IRTM | **RXD** | — | **18** (TX1, `Serial1`) | 5 V lógico |
 
-🔧 **Nota de ingeniería — ¿por qué D3 y D4 y no otros?** La librería IRremote usa el **Timer2** del ATmega328 para muestrear el receptor cada 50 µs, y genera la portadora de 38 kHz **por software** en el pin que le digas. Cualquier pin digital sirve, pero elegimos D3/D4 para dejar libres los pines SPI (10–13) por si sumás el módulo LoRa, y el D2 (interrupción externa) para la línea DIO0 del LoRa.
+🔧 **Nota de ingeniería — "TX con RX": el error número uno.** En un UART, lo que uno **transmite** el otro lo **recibe**. Por eso el **TXD del módulo va al RX del Arduino** (D8) y el **RXD del módulo al TX del Arduino** (D9). Si los conectás "nombre con nombre" (TXD con TX), nadie escucha a nadie y no se rompe nada: simplemente no funciona. Es lo primero que hay que revisar si el firmware informa `ir_module_timeout`.
 
-### Etapa de potencia del emisor IR
+🔧 **Nota de ingeniería — ¿por qué AltSoftSerial y no SoftwareSerial, ni el Serial "de verdad"?**
 
-```mermaid
-flowchart TB
-    P5["+5 V"] --> RL["R limitadora 33 Ω"]
-    RL --> A["Ánodo LED IR 940 nm"]
-    A --> K["Cátodo LED IR"]
-    K --> C["Colector (C) 2N2222A"]
-    PIN["Pin D3 Arduino<br/>(0 / 5 V, 38 kHz)"] --> RB["R de base 1 kΩ"]
-    RB --> B["Base (B) 2N2222A"]
-    C -. "conduce solo cuando<br/>la base recibe corriente" .-> E["Emisor (E) 2N2222A"]
-    B -.-> E
-    E --> G["GND común"]
-    P5 --- CAP["C 100 µF<br/>(reserva local)"] --- G
-```
+- El **UART por hardware** del Uno (pines 0 y 1) ya lo usa el **USB** para hablar con la PC. Compartirlo mezclaría los bytes crudos del YS-IRTM con el NDJSON del backend.
+- **SoftwareSerial** genera cada bit "a mano" **deshabilitando las interrupciones** ~1 ms por byte a 9600 baudios. Durante ese milisegundo el Arduino puede perder caracteres del USB (115 200 baudios ≈ 11 caracteres por ms) y del bus I²C.
+- **AltSoftSerial** usa el **Timer1** con *input capture* y *output compare*: el hardware del timer mide y genera los bits, y las interrupciones quedan habilitadas casi todo el tiempo. El costo: los pines son fijos (**D8 = RX, D9 = TX**) y el **PWM del pin 10** deja de estar disponible.
+- En el **Mega** no hace falta nada de esto: tiene **cuatro** UART por hardware y usamos `Serial1` (pines 18/19).
 
-**Paso a paso del circuito** (es un *interruptor del lado bajo*, *low-side switch*):
+### ¿Hace falta un conversor de nivel o resistencias?
 
-1. El pin **D3** genera ráfagas de 38 kHz (≈ 26 µs por ciclo, ~30 % del tiempo en alto).
-2. Cuando D3 está en **5 V**, circula una corriente pequeña por la **resistencia de base** hacia la base del NPN.
-3. Esa corriente "abre" el transistor: el camino **colector → emisor** pasa a conducir casi sin caída (≈ 0,2 V).
-4. Entonces fluye una corriente grande desde **+5 V → 33 Ω → LED → colector → emisor → GND**, y el LED destella.
-5. Cuando D3 vuelve a **0 V**, la base no recibe corriente, el transistor se "cierra" y el LED se apaga.
+No. El YS-IRTM es un módulo de **5 V** con lógica de **5 V**, exactamente igual que el Arduino Uno, Nano y Mega. Las conexiones son directas. (Si en el futuro lo conectaras a una placa de 3,3 V, ahí sí haría falta un divisor en la línea TXD → RX.)
 
-El Arduino solo maneja ~4 mA (la base); los ~100 mA del LED los toma el transistor directamente de los 5 V.
+### Ubicación física del YS-IRTM
 
-### Cálculos: por qué 33 Ω y 1 kΩ
-
-**Resistencia limitadora del LED** (objetivo: ~100 mA pulsados, el valor típico de un control remoto real):
-
-$$R_L = \frac{V_{CC} - V_F - V_{CE(sat)}}{I_{LED}} = \frac{5\,\text{V} - 1{,}35\,\text{V} - 0{,}2\,\text{V}}{0{,}100\,\text{A}} \approx 34{,}5\,\Omega \;\Rightarrow\; \textbf{33 Ω}$$
-
-Con 33 Ω la corriente real es ≈ 105 mA. Potencia pico en la resistencia: $I^2 R = 0{,}105^2 \times 33 \approx 0{,}36$ W, pero solo durante ~30 % de cada ciclo de portadora y solo durante las marcas de la trama (≈ 50 ms por botón). La potencia media es de unos pocos milivatios: **una de ¼ W sobra**; si tenés de ½ W, mejor margen.
-
-**Resistencia de base** (objetivo: saturar el transistor sin exigirle al pin del Arduino):
-
-$$I_B = \frac{V_{pin} - V_{BE}}{R_B} = \frac{5\,\text{V} - 0{,}8\,\text{V}}{1\,000\,\Omega} \approx 4{,}2\,\text{mA}$$
-
-Ganancia forzada: $\beta_{forzada} = I_C / I_B = 105 / 4{,}2 \approx 25$. Como el 2N2222A tiene $h_{FE} \geq 75$ en ese rango, con β forzada de 25 queda **bien saturado** (cae ~0,2 V y casi no se calienta). Y el pin entrega 4,2 mA, muy lejos de su límite de 20 mA.
-
-| Transistor | Ic máx. | R limitadora recomendada | Corriente LED | Comentario |
-| :--- | :-: | :-: | :-: | :--- |
-| **2N2222A** | 600 mA | 33 Ω | ~105 mA | Recomendado |
-| **BC337-40** | 800 mA | 33 Ω | ~105 mA | Excelente alternativa (pinout C-B-E: ¡verificar!) |
-| **BC547** | 100 mA | 47 Ω | ~72 mA | Funciona, con menos alcance |
-
-🔧 **Nota de ingeniería — ¿por qué no conectar el LED IR directo al pin?**
-Tres razones, de la más obvia a la más sutil:
-
-1. **Límite del pin:** el ATmega328P admite 20 mA recomendados por pin (40 mA es el máximo *absoluto*, el que lo daña). Con 20 mA, el LED emite ~5 veces menos potencia que con 100 mA.
-2. **Ley de la inversa del cuadrado:** la irradiancia cae con $1/d^2$. Con 5× menos potencia, el alcance baja a $1/\sqrt{5} \approx 45\,\%$. Pasás de cruzar el living (5–8 m) a tener que apuntar desde 2 m.
-3. **Caída de tensión del pin:** a 20 mA la salida del AVR ya no está en 5 V sino en ~4,5 V; a 40 mA cae a ~4 V y el chip se calienta. Tu "señal" se degrada justo cuando más la necesitás.
-
-El transistor resuelve las tres: el pin entrega 4 mA cómodos y el LED recibe 100 mA de los 5 V de la fuente.
-
-🔧 **Nota de ingeniería — el capacitor de 100 µF.** Cada destello pide 100 mA en microsegundos. El cable USB tiene resistencia e inductancia, así que esos picos hacen "temblar" los 5 V, y el SCD40 (que también tiene picos propios) comparte esa línea. El capacitor, ubicado al lado de la etapa IR, entrega esos picos localmente y la PC solo ve el consumo promedio. Es la misma idea que el tanque de agua de un edificio.
-
-⚠️ **Si usás un módulo KY-005:** suele traer el LED sin resistencia y con pines `S` (ánodo), `−` (cátodo) y uno central sin conexión. Verificalo con el multímetro en modo diodo (con la punta roja en el ánodo, el LED IR marca ≈ 1,1 V). Conectá `S` a la resistencia de 33 Ω y `−` al colector. **No** conectes el KY-005 "como viene" a D3 y GND: eso es exactamente el caso "LED directo al pin".
+| Para… | El módulo necesita… |
+| :--- | :--- |
+| **Aprender** un botón | Que acerques el control a **5–30 cm** del receptor (el "domo" negro) |
+| **Emitir** hacia un equipo | **Línea de vista** al receptor del equipo, o una pared clara donde rebote. Alcance típico de 5 a 8 m |
+| Funcionar en el gabinete | Una **ventana** frente al LED y al receptor: el infrarrojo no atraviesa madera ni plástico opaco (el acrílico ahumado sí deja pasar 940 nm) |
 
 ## 1.4 Consumo total por USB
 
@@ -366,13 +345,52 @@ El transistor resuelve las tres: el pin entrega 4 mA cómodos y el LED recibe 10
 | :--- | :-: | :-: |
 | Arduino Uno | 45 mA | 50 mA |
 | SCD40 (medición periódica) | 15 mA | 115 mA |
-| KY-022 | 1,5 mA | 2 mA |
-| LED IR (solo al emitir) | < 30 mA | 105 mA |
-| **Total** | **≈ 90 mA** | **≈ 270 mA** |
+| YS-IRTM (reposo / emitiendo) | ~5 mA | < 100 mA |
+| **Total** | **≈ 65 mA** | **≈ 265 mA** |
 
 Bien por debajo de los 500 mA que entrega cualquier puerto USB 2.0.
 
-## 1.5 Integración opcional con nodos LoRa (915 MHz)
+## 1.5 Prueba rápida del YS-IRTM (antes del firmware final)
+
+Cargá este sketch mínimo: reenvía al Monitor Serie todo lo que el módulo recibe, y al escribir `e` emite el último código escuchado. Es la forma más rápida de saber **si tus controles son NEC**.
+
+```cpp
+// Prueba del YS-IRTM en Uno/Nano: TXD del módulo → D8, RXD del módulo → D9.
+#include <AltSoftSerial.h>
+
+AltSoftSerial irModule;  // RX = D8, TX = D9
+uint8_t lastCode[3] = {0, 0, 0};
+uint8_t received = 0;
+
+void setup() {
+  Serial.begin(115200);
+  irModule.begin(9600);
+  Serial.println(F("Apunta un control al YS-IRTM y presiona botones. Escribi 'e' para re-emitir."));
+}
+
+void loop() {
+  while (irModule.available() > 0) {
+    lastCode[received++] = irModule.read();
+    if (received == 3) {
+      received = 0;
+      Serial.print(F("Codigo NEC recibido: "));
+      for (uint8_t index = 0; index < 3; index++) {
+        if (lastCode[index] < 0x10) Serial.print('0');
+        Serial.print(lastCode[index], HEX);
+        Serial.print(' ');
+      }
+      Serial.println();
+    }
+  }
+  if (Serial.available() > 0 && Serial.read() == 'e') {
+    const uint8_t frame[5] = {0xA1, 0xF1, lastCode[0], lastCode[1], lastCode[2]};
+    irModule.write(frame, sizeof(frame));
+    Serial.println(F("Emitido. El modulo deberia responder F1."));
+  }
+}
+```
+
+## 1.6 Integración opcional con nodos LoRa (915 MHz)
 
 Ya tenés nodos LoRa con sensores de temperatura en otros ambientes. En lugar de sumarles Wi-Fi, el Arduino de la central agrega un módulo LoRa y actúa de **puente**: escucha los paquetes de radio y los reenvía al backend **por el mismo cable USB**, con el mismo formato que la telemetría del SCD40 más un campo `node`.
 
@@ -398,7 +416,7 @@ sequenceDiagram
 | MOSI | Conversor de nivel (5 V → 3,3 V) | D11 | 51 | 3,3 V |
 | SCK | Conversor de nivel | D13 | 52 | 3,3 V |
 | NSS | Conversor de nivel | D10 | D10 | 3,3 V |
-| RESET | Conversor de nivel | D9 | D9 | 3,3 V |
+| RESET | Conversor de nivel | **D7** | D7 | 3,3 V |
 | MISO | Directo (3,3 V es "alto" para el AVR) | D12 | 50 | 3,3 V |
 | DIO0 | Directo | D2 | D2 | 3,3 V |
 
@@ -414,28 +432,32 @@ N=dormitorio;T=21.4;H=55.2
 
 Para activar el puente: descomentá `#define ENABLE_LORA` en `config.h` e instalá la librería **LoRa** (Sandeep Mistry) desde el gestor de librerías.
 
+⚠️ **RESET va a D7 (no a D9):** en el Uno/Nano, D8 y D9 quedan reservados para hablar con el YS-IRTM (AltSoftSerial). El pin D10 (NSS) pierde su PWM por la misma librería, pero sigue funcionando como salida digital, que es lo único que necesita el LoRa.
+
 🔧 **Nota de ingeniería — ¿por qué texto y no JSON en el aire?** El tiempo en el aire de LoRa crece con cada byte, y con SF9–SF10 un paquete de 60 bytes puede tardar 300–400 ms. `N=dormitorio;T=21.4;H=55.2` ocupa 26 bytes y se parsea en el Arduino con `strtok_r`, sin librerías. El JSON "de verdad" lo arma el puente, que tiene el cable USB a 115 200 baudios.
 
-🏆 **Hito desbloqueado — Fase 1:** con el sketch de ejemplo **IRremote → SendDemo** cargado (pin de envío 3), apuntá la **cámara del celular** al LED IR: vas a ver destellos violetas. Ninguna pieza está tibia al tacto después de un minuto.
+🏆 **Hito desbloqueado — Fase 1:** con el sketch de prueba de 1.5, al apretar un botón del control de la TV aparece en el Monitor Serie algo como `Codigo NEC recibido: 00 FF 45`. Al escribir `e`, la TV responde. Ninguna pieza está tibia al tacto después de un minuto.
 
-🚀 **Desafío opcional:** con un osciloscopio (o un analizador lógico de 8 USD), medí la señal en el colector durante un envío: deberías ver ráfagas de 38 kHz y la tensión colector-emisor cayendo a ~0,2 V en cada pulso. Si ves 1 V o más, el transistor no está saturado: revisá la resistencia de base.
+🚀 **Desafío opcional:**
+- **Inventario NEC de la casa:** probá todos los controles y anotá cuáles responden. Esa lista define qué vas a poder automatizar.
+- **Extender el emisor:** si el módulo queda lejos del equipo, se puede llevar el LED IR del YS-IRTM con un cable de 1–2 m (desoldándolo y respetando la polaridad: pata larga = ánodo). Probalo primero con la cámara del celular.
 
 ✅ **Checklist de pruebas — Fase 1**
 
 - [ ] Todas las masas (GND) están unidas en un único riel.
-- [ ] El SCD40 recibe 5 V entre VCC y GND (medido con multímetro).
-- [ ] El KY-022 recibe 5 V y su LED indicador parpadea al apuntarle un control remoto.
-- [ ] El ánodo del LED IR va a la resistencia de 33 Ω y el cátodo al colector (no al revés).
-- [ ] El pinout del transistor está verificado contra **su** hoja de datos.
-- [ ] La cámara del celular ve el destello del LED IR con *SendDemo*.
-- [ ] (Opcional) El módulo LoRa está alimentado desde 3,3 V, **nunca** desde 5 V.
+- [ ] El SCD40 y el YS-IRTM reciben 5 V entre VCC/5V y GND (medido con multímetro).
+- [ ] TXD del módulo va a **D8** y RXD a **D9** (cruzados). En el Mega: TXD → 19 y RXD → 18.
+- [ ] El sketch de prueba muestra 3 bytes al apretar un botón de un control NEC.
+- [ ] Escribir `e` hace responder al equipo, y la **cámara del celular** ve destellar el LED del módulo.
+- [ ] Sé qué equipos de la casa son NEC (y por lo tanto controlables).
+- [ ] (Opcional) El módulo LoRa está alimentado desde 3,3 V, **nunca** desde 5 V, y su RESET va a D7.
 
 
 ---
 
 # Fase 2 — Firmware base y aplicación de consola (MVP)
 
-> **Objetivo:** que el Arduino hable un "idioma" claro con la PC, y validar todo el hardware desde una consola Python: ver el CO₂ en vivo, clonar un botón del control del aire y re-emitirlo.
+> **Objetivo:** que el Arduino hable un "idioma" claro con la PC, y validar todo el hardware desde una consola Python: ver el CO₂ en vivo, aprender un botón de un control remoto NEC con el YS-IRTM y re-emitirlo.
 
 ## 2.1 El contrato de mensajes serie (NDJSON)
 
@@ -447,12 +469,12 @@ Este es **el documento más importante del proyecto**. El firmware (C++), el bac
 
 | `type` | Cuándo | Campos | Ejemplo exacto |
 | :--- | :--- | :--- | :--- |
-| `hello` | Al arrancar | `fw`, `board`, `max_pulses` | `{"type":"hello","fw":"1.0.0","board":"uno","max_pulses":199}` |
+| `hello` | Al arrancar | `fw`, `board`, `ir` (módulo infrarrojo) | `{"type":"hello","fw":"2.0.0","board":"uno","ir":"YS-IRTM"}` |
 | `telemetry` | Cada ~5 s (SCD40) | `co2` (ppm, entero), `temp` (°C), `hum` (%) | `{"type":"telemetry","co2":620,"temp":23.4,"hum":48.2}` |
 | `telemetry` (LoRa) | Al recibir un nodo | `node`, `temp`, `hum`, `rssi` (dBm) | `{"type":"telemetry","node":"dormitorio","temp":21.4,"hum":55.2,"rssi":-87}` |
-| `ir_captured` | Al capturar en modo aprendizaje | `protocol` (`"RAW"`), `decoded`, `id`, `freq` (kHz), `data` (µs) | `{"type":"ir_captured","protocol":"RAW","decoded":"NEC","id":3,"freq":38,"data":[9000,4500,560,1690,560]}` |
+| `ir_captured` | Al recibir un código en modo aprendizaje | `protocol` (`"NEC"`), `id`, `code` (3 bytes), `hex` | `{"type":"ir_captured","protocol":"NEC","id":3,"code":[0,255,69],"hex":"00 FF 45"}` |
 | `ack` | Comando aceptado o ejecutado | `cmd`, `id` | `{"type":"ack","cmd":"ir_send","id":4}` |
-| `err` | Algo falló | `cmd` (opcional), `id` (opcional), `code`, `detail` | `{"type":"err","cmd":"ir_learn_start","id":3,"code":"ir_timeout","detail":"No se recibio ninguna senal a tiempo"}` |
+| `err` | Algo falló | `cmd` (opcional), `id` (opcional), `code`, `detail` | `{"type":"err","cmd":"ir_learn_start","id":3,"code":"ir_timeout","detail":"No se recibio ningun codigo NEC a tiempo"}` |
 
 ### PC → Arduino
 
@@ -461,7 +483,7 @@ Este es **el documento más importante del proyecto**. El firmware (C++), el bac
 | `ping` | Prueba de vida | `id` | `{"cmd":"ping","id":1}` | `ack` |
 | `ir_learn_start` | Escucha durante 15 s | `id` | `{"cmd":"ir_learn_start","id":3}` | `ack`, y después `ir_captured` **o** `err` (con el mismo `id`) |
 | `ir_learn_cancel` | Cancela el aprendizaje | `id` | `{"cmd":"ir_learn_cancel","id":5}` | `ack` |
-| `ir_send` | Emite una trama cruda | `id`, `freq` (opcional, 38 por defecto), `data` | `{"cmd":"ir_send","id":4,"freq":38,"data":[9000,4500,560,1690,560]}` | `ack` o `err` |
+| `ir_send` | Emite un código NEC con el YS-IRTM | `id`, `code` (3 bytes) | `{"cmd":"ir_send","id":4,"code":[0,255,69]}` | `ack` (el módulo confirmó con `F1`) o `err` |
 
 ### Códigos de error
 
@@ -469,16 +491,15 @@ Este es **el documento más importante del proyecto**. El firmware (C++), el bac
 | :--- | :--- | :--- |
 | `bad_json` | Línea mal formada o sin `cmd` | Revisar el emisor (¿falta el `\n`?) |
 | `unknown_cmd` | Comando inexistente | Revisar el nombre |
-| `ir_timeout` | Nadie presionó el control en 15 s | Volver a intentar, más cerca del receptor |
-| `ir_overflow` | La trama no entra en la memoria de la placa | Usar un **Arduino Mega** |
-| `ir_too_long` | `ir_send` con más pulsos que `max_pulses` | Ídem |
-| `ir_empty` | `ir_send` con menos de 3 pulsos | Bug del emisor |
+| `ir_timeout` | No llegó ningún código NEC en 15 s | Acercar el control a 5–30 cm. Si sigue igual, ese control **no es NEC** |
+| `ir_module_timeout` | El YS-IRTM no respondió `F1` tras emitir | Revisar TXD/RXD cruzados, 5V y GND (ver Fase 1) |
+| `bad_code` | `ir_send` sin exactamente 3 valores 0..255 en `code` | Bug del emisor |
 | `sensor_error` | El SCD40 no responde por I²C | Revisar cableado SDA/SCL/5V/GND |
 | `lora_error` | El módulo LoRa no se detectó | Revisar SPI y la alimentación de 3,3 V |
 
 **Reglas del contrato:**
 
-1. **`data` alterna marca y espacio en microsegundos**, empezando y terminando con una marca (cantidad impar). Si llega par, el firmware descarta el último espacio.
+1. **`code` son los 3 bytes NEC** en decimal y en este orden: **dirección alta, dirección baja, comando** (`[0,255,69]` = `00 FF 45`). `hex` es la misma información para leer cómodo, y solo viaja del Arduino a la PC.
 2. El campo **`id`** lo elige la PC y el Arduino lo **devuelve tal cual**: así la PC sabe a qué pedido corresponde cada respuesta, aunque en el medio lleguen 3 telemetrías.
 3. Los receptores **ignoran campos desconocidos**: podés agregar campos nuevos sin romper versiones anteriores.
 
@@ -493,26 +514,26 @@ sequenceDiagram
     participant P as PC (Python)
     participant A as Arduino
     participant S as SCD40
-    participant R as KY-022
-    participant L as LED IR + NPN
+    participant Y as YS-IRTM
     Note over A: Arranque
-    A->>P: {"type":"hello","fw":"1.0.0","board":"uno","max_pulses":199}
+    A->>P: {"type":"hello","fw":"2.0.0","board":"uno","ir":"YS-IRTM"}
     loop cada ~5 s
         A->>S: I²C getDataReadyStatus / readMeasurement
         S-->>A: co2, temp, hum
         A->>P: {"type":"telemetry","co2":620,"temp":23.4,"hum":48.2}
     end
-    U->>P: "Grabar botón Frío 24°"
+    U->>P: "Grabar botón Encender TV"
     P->>A: {"cmd":"ir_learn_start","id":3}
     A-->>P: {"type":"ack","cmd":"ir_learn_start","id":3}
-    U->>R: Presiona el botón del control físico
-    R->>A: Pulsos demodulados (marca/espacio)
-    A->>P: {"type":"ir_captured","protocol":"RAW","id":3,"freq":38,"data":[...µs]}
-    P->>P: Guarda la trama en botones.json
-    U->>P: "Emitir Frío 24°"
-    P->>A: {"cmd":"ir_send","id":4,"freq":38,"data":[...µs]}
-    A->>L: Portadora 38 kHz modulada con la trama
-    L-->>U: ❄️ El aire responde con un "bip"
+    U->>Y: Presiona el botón del control físico (NEC)
+    Y->>A: UART 9600: 00 FF 45
+    A->>P: {"type":"ir_captured","protocol":"NEC","id":3,"code":[0,255,69],"hex":"00 FF 45"}
+    P->>P: Guarda el código en botones.json
+    U->>P: "Emitir Encender TV"
+    P->>A: {"cmd":"ir_send","id":4,"code":[0,255,69]}
+    A->>Y: UART 9600: A1 F1 00 FF 45
+    Y-->>U: 📺 La TV se enciende
+    Y->>A: F1 (confirmación)
     A-->>P: {"type":"ack","cmd":"ir_send","id":4}
 ```
 
@@ -520,7 +541,7 @@ sequenceDiagram
 
 1. **Arduino IDE 2.x** → *Herramientas → Gestor de librerías*:
    - **Sensirion I2C SCD4x** (≥ 1.0, instala también *Sensirion Core*).
-   - **IRremote** de Armin Joachimsmeyer (≥ 4.4; probado con **4.7.1**).
+   - **AltSoftSerial** de Paul Stoffregen (probado con **1.4**): el segundo UART para el YS-IRTM en Uno/Nano (en el Mega no se usa, pero conviene instalarla igual).
    - (Opcional) **LoRa** de Sandeep Mistry (probado con 0.8.0).
 2. Abrí la carpeta `firmware/central_confort/` (el IDE abre las 4 pestañas).
 3. *Herramientas → Placa*: Arduino Uno, Nano o Mega 2560. Subí el sketch.
@@ -528,7 +549,7 @@ sequenceDiagram
 Con **arduino-cli** (útil para automatizar):
 
 ```bash
-arduino-cli lib install "Sensirion I2C SCD4x" "IRremote"
+arduino-cli lib install "Sensirion I2C SCD4x" "AltSoftSerial"
 arduino-cli compile --fqbn arduino:avr:uno firmware/central_confort
 arduino-cli upload  --fqbn arduino:avr:uno -p COM3 firmware/central_confort
 ```
@@ -537,25 +558,37 @@ Resultado de compilación verificado para este manual:
 
 | Placa | Flash | SRAM global | SRAM libre para la pila |
 | :--- | :-: | :-: | :-: |
-| Uno / Nano | 17,5 KB (54 %) | 1 104 B (53 %) | 944 B |
-| Mega 2560 | 19,0 KB (7 %) | 3 737 B (45 %) | 4 455 B |
-| Uno + LoRa | 20,7 KB (64 %) | 1 167 B (56 %) | 881 B |
+| Uno / Nano | 12,0 KB (37 %) | 824 B (40 %) | 1 224 B |
+| Mega 2560 | 11,8 KB (4 %) | 787 B (9 %) | 7 405 B |
+| Uno + LoRa | 15,1 KB (46 %) | 887 B (43 %) | 1 161 B |
 
-## 2.4 Memoria: el talón de Aquiles de los aires acondicionados
+## 2.4 Cómo conversa el Arduino con el YS-IRTM
 
-Un control de TV manda ~34 pulsos (NEC: 32 bits). Un control de **aire acondicionado** manda **todo el estado** en cada botón (modo, temperatura, ventilador, swing, hora), así que suele mandar **100 a 450 pulsos**, a veces en dos tramas separadas por 20–40 ms.
+El Arduino hace de **traductor** entre dos idiomas: NDJSON legible con la PC (115 200 baudios) y bytes crudos con el YS-IRTM (9 600 baudios).
 
-| Placa | SRAM | Pulsos máx. que capturamos | Resolución | Silencio que corta la trama |
-| :--- | :-: | :-: | :--- | :-: |
-| Uno / Nano | 2 KB | **199** | 1 byte por pulso (múltiplos de 50 µs, máx. 12,75 ms) | 12 ms |
-| Mega 2560 | 8 KB | **749** | 2 bytes por pulso (µs exactos) | 40 ms |
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> Reposo
+    Reposo --> Reposo: llegan 3 bytes del módulo → se descartan
+    Reposo --> Aprendiendo: ir_learn_start → ack
+    Aprendiendo --> Reposo: llegan 3 bytes → ir_captured
+    Aprendiendo --> Reposo: 15 s sin código → err ir_timeout
+    Aprendiendo --> Reposo: ir_learn_cancel → ack
+    Reposo --> Emitiendo: ir_send
+    Emitiendo --> Reposo: módulo responde F1 → ack
+    Emitiendo --> Reposo: 500 ms sin F1 → err ir_module_timeout
+```
 
-🔧 **Nota de ingeniería — ¿por qué el Uno no alcanza para algunos aires?**
-Necesitamos **dos** buffers: el de captura (lo llena la interrupción de IRremote) y el de emisión (lo llena el parser con el comando `ir_send`). Con 200 entradas de 1 byte cada uno ya usamos 400 bytes; sumá el stack, el bus I²C, el serie (64 + 64 bytes) y los objetos de las librerías, y el Uno queda con ~940 bytes libres. Subir a 400 pulsos dejaría al AVR sin pila, y en un microcontrolador sin MMU eso no da un error: **corrompe memoria en silencio**. Además, en 8 bits la duración máxima representable es 255 × 50 µs = 12,75 ms, así que el silencio de ~30 ms entre la primera y la segunda trama de un Gree o un Daikin no se puede representar: el Uno solo captura la primera mitad.
+| Detalle | Cómo lo resuelve el firmware |
+| :--- | :--- |
+| Los 3 bytes de un código llegan **sin separador** | Se cuentan de a 3, y si pasan más de **30 ms** entre bytes se descarta lo acumulado (código cortado o ruido) |
+| El módulo **escucha todo el tiempo** (aunque nadie lo pidió) | Fuera del modo aprendizaje, los bytes se leen y se descartan: el buffer nunca se llena |
+| El receptor del módulo puede **"escuchar su propio LED"** al emitir | Durante 300 ms después de un `ir_send` se ignora cualquier código recibido |
+| Mantener apretado un botón NEC genera **códigos de repetición** | El firmware se queda con el **primer** código completo y sale del modo aprendizaje |
+| Algunos clones **no devuelven `F1`** | `IR_REQUIRE_MODULE_ACK = false` en `config.h` informa `ack` sin esperar confirmación |
 
-**Regla práctica:**
-- Si al grabar ves `ir_overflow`, o el aire hace "bip" pero ignora la orden → **pasate al Mega** (es el mismo código: `config.h` detecta la placa y ajusta todo solo).
-- Si tu aire usa un protocolo conocido (`decoded` distinto de `UNKNOWN`), queda abierta la puerta del 🚀 Desafío de esta fase.
+🔧 **Nota de ingeniería — memoria de sobra.** Con el YS-IRTM, un código IR ocupa **3 bytes** en lugar de los 200–750 pulsos de una trama cruda. El Uno queda con más de 1 200 bytes libres para la pila, y ya no hace falta un Mega por motivos de memoria. El Mega sigue soportado y es cómodo si vas a sumar periféricos, porque tiene UART por hardware de sobra.
 
 ## 2.5 El firmware completo
 
@@ -563,7 +596,7 @@ El firmware se divide en cuatro archivos con responsabilidades claras:
 
 | Archivo | Responsabilidad |
 | :--- | :--- |
-| `config.h` | Pines, tiempos y **todo lo que depende de la placa** (buffers, unidades) |
+| `config.h` | Parámetros del YS-IRTM, tiempos y **todo lo que depende de la placa** (qué UART se usa) |
 | `CommandParser.h/.cpp` | Parser JSON *en streaming*: lee comandos carácter a carácter sin guardar la línea |
 | `central_confort.ino` | Sensor, IR, despacho de comandos y emisión de mensajes |
 
@@ -584,74 +617,65 @@ El firmware se divide en cuatro archivos con responsabilidades claras:
 // ----------------------------------------------------------------------------
 //  Versión del firmware (se informa en el mensaje "hello")
 // ----------------------------------------------------------------------------
-#define FIRMWARE_VERSION "1.0.0"
+#define FIRMWARE_VERSION "2.0.0"
+#define IR_MODULE_NAME "YS-IRTM"
 
 // ----------------------------------------------------------------------------
-//  Pines (válidos para Uno, Nano y Mega)
-//    - SDA/SCL del SCD40 NO se configuran: usan el bus I2C hardware
-//      (Uno/Nano: A4/A5 — Mega: 20/21).
+//  Transceptor infrarrojo serie YS-IRTM (UART TTL 5 V, 9600 8N1, protocolo NEC)
+//
+//  Cableado cruzado: TXD del módulo → RX del Arduino, RXD del módulo → TX.
+//
+//   Placa       UART usada           RX (← TXD módulo)   TX (→ RXD módulo)
+//   Uno/Nano    AltSoftSerial        D8 (fijo)            D9 (fijo)
+//   Mega 2560   Serial1 (hardware)   19 (RX1)             18 (TX1)
+//
+//  AltSoftSerial usa el Timer1 y fija los pines 8/9 (además, el pin 10 pierde
+//  su PWM, aunque sigue sirviendo como salida digital, p. ej. el NSS del LoRa).
 // ----------------------------------------------------------------------------
-constexpr uint8_t PIN_IR_RECEIVER = 4;  // KY-022 pin S (señal demodulada)
-constexpr uint8_t PIN_IR_SENDER = 3;    // Resistencia de base (1 kΩ) del NPN
+constexpr unsigned long IR_MODULE_BAUD = 9600;   // valor de fábrica del YS-IRTM
+constexpr uint8_t IR_MODULE_ADDRESS = 0xA1;      // dirección de fábrica (0xFA = universal)
+constexpr uint8_t IR_CMD_TRANSMIT = 0xF1;        // "emitir código NEC"; el módulo responde 0xF1
+constexpr uint8_t NEC_CODE_BYTES = 3;            // dirección alta, dirección baja, comando
 
-// ----------------------------------------------------------------------------
-//  Tiempos
-// ----------------------------------------------------------------------------
-constexpr unsigned long SERIAL_BAUD = 115200;
-constexpr unsigned long SENSOR_POLL_MS = 1000;        // cada cuánto preguntamos "¿hay dato?"
-constexpr unsigned long SENSOR_RETRY_MS = 10000;      // reintento si el SCD40 no responde
-constexpr unsigned long IR_LEARN_TIMEOUT_MS = 15000;  // ventana para presionar el control
-constexpr uint8_t IR_DEFAULT_FREQUENCY_KHZ = 38;      // portadora típica de aires y TVs
-constexpr uint16_t IR_MIN_CAPTURE_PULSES = 10;        // descarta ruido y "repeat codes"
+// Algunos clones no devuelven el byte de confirmación 0xF1. Si el tuyo es uno
+// de ellos, poné false: el firmware informará "ack" sin esperar confirmación.
+constexpr bool IR_REQUIRE_MODULE_ACK = true;
 
-// ----------------------------------------------------------------------------
-//  Memoria y temporización IR según la placa
-//
-//  RAW_BUFFER_LENGTH y USE_16_BIT_TIMING_BUFFER deben definirse ANTES de
-//  incluir <IRremote.hpp> (este archivo se incluye primero en el .ino).
-//
-//   Placa      SRAM  Pulsos máx.  Unidad de cada pulso     Silencio que corta   RAM IR aprox.
-//   Uno/Nano   2 KB      199      1 byte  (ticks de 50 µs)   12 ms                 ~400 B
-//   Mega 2560  8 KB      749      2 bytes (µs exactos)       40 ms                ~3000 B
-//
-//  ¿Por qué 12 ms en el Uno? Con 1 byte por pulso, el máximo representable es
-//  255 × 50 µs = 12,75 ms. Muchos aires mandan 2 tramas separadas por 20–40 ms
-//  (Gree, Daikin): en el Uno solo se captura la primera. En el Mega guardamos
-//  cada duración en 16 bits y podemos esperar 40 ms antes de dar la trama por
-//  terminada.
-// ----------------------------------------------------------------------------
 #if defined(__AVR_ATmega2560__) || defined(__AVR_ATmega1280__)
 #define BOARD_NAME "mega"
-#define RAW_BUFFER_LENGTH 750
-#define USE_16_BIT_TIMING_BUFFER
-#define IR_RECORD_GAP_MICROS 40000
-#define IR_SEND_UNIT_IS_MICROS 1
-typedef uint16_t IrSendUnit;  // duración en microsegundos (máx. 65 535 µs)
+#define IR_USE_HARDWARE_SERIAL1 1
 #else
 #if defined(__AVR_ATmega328P__) || defined(__AVR_ATmega328__)
 #define BOARD_NAME "uno"  // también Nano (mismo microcontrolador)
 #else
 #define BOARD_NAME "avr"
 #endif
-#define RAW_BUFFER_LENGTH 200
-#define IR_RECORD_GAP_MICROS 12000
-#define IR_SEND_UNIT_IS_MICROS 0
-typedef uint8_t IrSendUnit;  // duración en ticks de 50 µs (máx. 12 750 µs)
+#define IR_USE_HARDWARE_SERIAL1 0
 #endif
 
-constexpr uint16_t MAX_IR_PULSES = RAW_BUFFER_LENGTH - 1;
+// ----------------------------------------------------------------------------
+//  Tiempos
+// ----------------------------------------------------------------------------
+constexpr unsigned long SERIAL_BAUD = 115200;          // enlace USB con la PC
+constexpr unsigned long SENSOR_POLL_MS = 1000;         // cada cuánto preguntamos "¿hay dato?"
+constexpr unsigned long SENSOR_RETRY_MS = 10000;       // reintento si el SCD40 no responde
+constexpr unsigned long IR_LEARN_TIMEOUT_MS = 15000;   // ventana para presionar el control
+constexpr unsigned long IR_ACK_TIMEOUT_MS = 500;       // espera del 0xF1 tras emitir
+constexpr unsigned long IR_FRAME_GAP_MS = 30;          // silencio que separa dos códigos recibidos
+constexpr unsigned long IR_IGNORE_AFTER_SEND_MS = 300; // descarta el "eco" propio y las repeticiones
 
 // ----------------------------------------------------------------------------
 //  Puente LoRa (opcional). Descomentá la línea para compilar el soporte.
 //  Requiere la librería "LoRa" (Sandeep Mistry) y un módulo SX1276/RFM95
 //  alimentado a 3,3 V con conversor de nivel lógico (ver Fase 1).
+//  Nota: RESET pasa a D7 porque D9 lo usa AltSoftSerial (TX hacia el YS-IRTM).
 // ----------------------------------------------------------------------------
 // #define ENABLE_LORA
 
 #if defined(ENABLE_LORA)
 constexpr long LORA_FREQUENCY_HZ = 915E6;
 constexpr uint8_t PIN_LORA_NSS = 10;
-constexpr uint8_t PIN_LORA_RESET = 9;
+constexpr uint8_t PIN_LORA_RESET = 7;
 constexpr uint8_t PIN_LORA_DIO0 = 2;
 constexpr long LORA_SPI_FREQUENCY_HZ = 1E6;  // 1 MHz: margen para el conversor de nivel
 constexpr uint8_t LORA_SYNC_WORD = 0x12;      // red privada (default de la librería): debe coincidir con tus nodos
@@ -666,25 +690,22 @@ constexpr uint8_t LORA_SYNC_WORD = 0x12;      // red privada (default de la libr
 // =============================================================================
 //  CommandParser.h — Parser JSON "en streaming" para los comandos PC → Arduino
 //
-//  ¿Por qué no usar ArduinoJson? Un comando ir_send de un aire acondicionado
-//  puede traer 200–700 números. Guardar la línea completa (2–4 KB) o un
-//  documento JSON en memoria no entra en los 2 KB de SRAM de un Uno.
-//  Este parser procesa carácter por carácter y escribe los pulsos directo en el
-//  buffer de emisión: en Uno/Nano como "ticks" de 50 µs (1 byte por pulso) y en
-//  Mega como microsegundos exactos (2 bytes por pulso). Ver IrSendUnit en config.h.
+//  Procesa carácter por carácter, sin guardar la línea completa ni crear un
+//  documento JSON en memoria (útil en los 2 KB de SRAM de un Uno). Extrae solo
+//  lo que el contrato necesita: "cmd", "id" y el arreglo "code" (bytes NEC).
 //
 //  Formato soportado (subconjunto de JSON suficiente para nuestro contrato):
-//    {"cmd":"ir_send","id":7,"freq":38,"data":[9000,4500,560,560,560]}
+//    {"cmd":"ir_send","id":7,"code":[0,255,69]}
 // =============================================================================
 #pragma once
 
 #include <Arduino.h>
 
-#include "config.h"
-
 class CommandParser {
  public:
-  CommandParser(IrSendUnit* pulses, uint16_t capacity);
+  static constexpr uint8_t MAX_CODE_BYTES = 8;  // el contrato usa 3; margen para el futuro
+
+  CommandParser();
 
   // Procesa un carácter. Devuelve true cuando se completó una línea con un
   // objeto JSON: en ese momento se pueden consultar los getters. Luego llamar
@@ -695,14 +716,12 @@ class CommandParser {
   const char* command() const { return command_; }
   bool hasId() const { return hasId_; }
   long id() const { return id_; }
-  uint8_t frequencyKhz() const { return frequencyKhz_; }
-  uint16_t pulseCount() const { return pulseCount_; }
-  bool overflowed() const { return overflowed_; }
+  const uint8_t* code() const { return code_; }
+  uint8_t codeLength() const { return codeLength_; }
+  bool codeInvalid() const { return codeInvalid_; }  // algún valor fuera de 0..255 o sobran bytes
   bool malformed() const { return malformed_; }
   // true si estamos a mitad de una línea (ya llegó '{' pero no '\n').
   bool lineInProgress() const { return sawObject_; }
-
-  static constexpr uint8_t MICROS_PER_TICK_VALUE = 50;
 
  private:
   static constexpr uint8_t KEY_SIZE = 12;
@@ -711,10 +730,6 @@ class CommandParser {
   void appendTextChar(char character);
   void finishString();
   void finishNumber();
-  void storePulse(uint32_t microseconds);
-
-  IrSendUnit* pulses_;
-  uint16_t capacity_;
 
   char key_[KEY_SIZE];
   char text_[TEXT_SIZE];
@@ -730,19 +745,19 @@ class CommandParser {
   bool inNumber_;
   bool inFraction_;
   bool negative_;
-  bool inDataArray_;
+  bool inCodeArray_;
   uint32_t number_;
 
   bool hasId_;
   long id_;
-  uint8_t frequencyKhz_;
-  uint16_t pulseCount_;
-  bool overflowed_;
+  uint8_t code_[MAX_CODE_BYTES];
+  uint8_t codeLength_;
+  bool codeInvalid_;
   bool malformed_;
 };
 ```
 
-🔧 **Nota de ingeniería — un parser que no guarda la línea.** Un `ir_send` de un aire puede traer 450 números: ~2,5 KB de texto. **No entra en la RAM de un Uno.** ArduinoJson necesitaría guardar el documento completo. Este parser es una pequeña **máquina de estados**: mira un carácter, actualiza su estado (¿estoy en una clave? ¿en un número? ¿dentro de `data`?) y cuando termina un número dentro de `data` lo escribe directamente en el buffer de emisión ya convertido. Memoria usada por el parser: ~70 bytes, sin importar el largo de la línea.
+🔧 **Nota de ingeniería — un parser que no guarda la línea.** ArduinoJson funcionaría (un `ir_send` NEC ocupa ~45 caracteres), pero necesita reservar un documento en RAM y suma ~6 KB de flash. Este parser es una pequeña **máquina de estados**: mira un carácter, actualiza su estado (¿estoy en una clave? ¿en un número? ¿dentro de `code`?) y, cuando termina un número dentro de `code`, lo valida (0..255) y lo guarda. Memoria usada: ~70 bytes, sin importar el largo de la línea. Además, si se pierden bytes y llega una línea cortada, se **resincroniza** sola en la siguiente `{`.
 
 ### `CommandParser.cpp`
 
@@ -756,8 +771,7 @@ class CommandParser {
 
 #include <string.h>
 
-CommandParser::CommandParser(IrSendUnit* pulses, uint16_t capacity)
-    : pulses_(pulses), capacity_(capacity) {
+CommandParser::CommandParser() {
   reset();
 }
 
@@ -775,13 +789,12 @@ void CommandParser::reset() {
   inNumber_ = false;
   inFraction_ = false;
   negative_ = false;
-  inDataArray_ = false;
+  inCodeArray_ = false;
   number_ = 0;
   hasId_ = false;
   id_ = 0;
-  frequencyKhz_ = 0;
-  pulseCount_ = 0;
-  overflowed_ = false;
+  codeLength_ = 0;
+  codeInvalid_ = false;
   malformed_ = false;
 }
 
@@ -830,7 +843,7 @@ bool CommandParser::feed(char character) {
       return false;
     }
     if (character == '.') {
-      inFraction_ = true;  // ignoramos decimales: los pulsos son enteros
+      inFraction_ = true;  // ignoramos decimales: id y bytes son enteros
       return false;
     }
     finishNumber();  // cualquier otro carácter cierra el número y se procesa abajo
@@ -854,15 +867,15 @@ bool CommandParser::feed(char character) {
       break;
     case '[':
       arrayDepth_++;
-      if (objectDepth_ == 1 && arrayDepth_ == 1 && strcmp(key_, "data") == 0) {
-        inDataArray_ = true;
+      if (objectDepth_ == 1 && arrayDepth_ == 1 && strcmp(key_, "code") == 0) {
+        inCodeArray_ = true;
       }
       break;
     case ']':
       arrayDepth_--;
       if (arrayDepth_ <= 0) {
         arrayDepth_ = 0;
-        inDataArray_ = false;
+        inCodeArray_ = false;
       }
       break;
     case ',':
@@ -916,12 +929,13 @@ void CommandParser::finishString() {
 
 void CommandParser::finishNumber() {
   inNumber_ = false;
-  if (inDataArray_) {
-    if (negative_) {
-      malformed_ = true;  // un pulso negativo no tiene sentido físico
+  if (inCodeArray_) {
+    // Cada elemento de "code" debe ser un byte (0..255) y no puede sobrar ninguno.
+    if (negative_ || number_ > 255 || codeLength_ >= MAX_CODE_BYTES) {
+      codeInvalid_ = true;
       return;
     }
-    storePulse(number_);
+    code_[codeLength_++] = static_cast<uint8_t>(number_);
     return;
   }
   if (objectDepth_ != 1 || arrayDepth_ != 0) {
@@ -930,37 +944,7 @@ void CommandParser::finishNumber() {
   if (strcmp(key_, "id") == 0) {
     id_ = negative_ ? -static_cast<long>(number_) : static_cast<long>(number_);
     hasId_ = true;
-  } else if (strcmp(key_, "freq") == 0) {
-    frequencyKhz_ = (number_ >= 30 && number_ <= 60) ? static_cast<uint8_t>(number_) : 0;
   }
-}
-
-void CommandParser::storePulse(uint32_t microseconds) {
-  if (pulseCount_ >= capacity_) {
-    overflowed_ = true;
-    pulseCount_++;  // seguimos contando para informar el largo real
-    return;
-  }
-#if IR_SEND_UNIT_IS_MICROS
-  // Mega: guardamos los microsegundos tal cual (con tope de 16 bits).
-  if (microseconds < 1) {
-    microseconds = 1;
-  }
-  if (microseconds > 65535UL) {
-    microseconds = 65535UL;
-  }
-  pulses_[pulseCount_++] = static_cast<IrSendUnit>(microseconds);
-#else
-  // Uno/Nano: redondeo al tick de 50 µs más cercano y saturación a 1..255 (máx. 12 750 µs).
-  uint32_t ticks = (microseconds + MICROS_PER_TICK_VALUE / 2) / MICROS_PER_TICK_VALUE;
-  if (ticks < 1) {
-    ticks = 1;
-  }
-  if (ticks > 255) {
-    ticks = 255;
-  }
-  pulses_[pulseCount_++] = static_cast<IrSendUnit>(ticks);
-#endif
 }
 ```
 
@@ -970,36 +954,28 @@ void CommandParser::storePulse(uint32_t microseconds) {
 
 ```cpp
 // =============================================================================
-//  Central de Confort y Salud Ambiental — Firmware v1.0.0
+//  Central de Confort y Salud Ambiental — Firmware v2.0.0
 //  Placas: Arduino Uno / Nano / Mega 2560 (100 % Arduino, sin Wi-Fi)
+//  Infrarrojo: transceptor serie YS-IRTM (protocolo NEC, UART 9600 baudios)
 //
 //  Responsabilidades (y nada más):
 //    1. Leer CO2 / temperatura / humedad del SCD40 y publicarlos.
-//    2. Capturar tramas IR crudas (modo aprendizaje) con el KY-022.
-//    3. Emitir tramas IR crudas con el LED IR + transistor NPN.
+//    2. Aprender códigos NEC: el YS-IRTM decodifica el control y nos manda 3 bytes.
+//    3. Emitir códigos NEC: le pedimos al YS-IRTM "A1 F1 xx yy zz".
 //    4. (Opcional) Reenviar telemetría de nodos LoRa.
 //
-//  Contrato serie: NDJSON a 115200 baudios (un objeto JSON por línea).
+//  Contrato serie con la PC: NDJSON a 115200 baudios (un objeto JSON por línea).
 //    Arduino → PC : hello | telemetry | ir_captured | ack | err
 //    PC → Arduino : ping | ir_learn_start | ir_learn_cancel | ir_send
 //  La lógica "inteligente" (alertas, reglas, horarios) vive en el backend.
 // =============================================================================
-#include "config.h"  // define RAW_BUFFER_LENGTH: debe ir ANTES de IRremote
+#include "config.h"
 
 #include <Wire.h>
 #include <SensirionI2cScd4x.h>
 
-// Silencio que da por terminada una trama (12 ms en Uno/Nano, 40 ms en Mega:
-// ver config.h). El valor por defecto de IRremote (8 ms) cortaría muchos aires.
-#define RECORD_GAP_MICROS IR_RECORD_GAP_MICROS
-#define NO_LED_FEEDBACK_CODE  // ahorra flash/RAM: no usamos el LED de feedback
-#include <IRremote.hpp>
-
-// Salvaguarda: si alguien activa SEND_PWM_BY_TIMER, IRremote fija el pin de
-// emisión por hardware y IrSender.begin(PIN_IR_SENDER) dejaría de significar
-// "emití por el pin 3". Preferimos que no compile a que falle en silencio.
-#if defined(IR_SEND_PIN)
-#error "IR_SEND_PIN definido: este firmware usa PWM por software en PIN_IR_SENDER"
+#if !IR_USE_HARDWARE_SERIAL1
+#include <AltSoftSerial.h>  // UART por Timer1: RX = D8, TX = D9 (fijos)
 #endif
 
 #include "CommandParser.h"
@@ -1017,8 +993,19 @@ bool sensorReady = false;
 unsigned long lastSensorPollMs = 0;
 unsigned long lastSensorRetryMs = 0;
 
-IrSendUnit sendBuffer[MAX_IR_PULSES];  // buffer de emisión (ticks en Uno/Nano, µs en Mega)
-CommandParser parser(sendBuffer, MAX_IR_PULSES);
+#if IR_USE_HARDWARE_SERIAL1
+HardwareSerial& irModule = Serial1;  // Mega: UART por hardware (pines 18/19)
+#else
+AltSoftSerial irModule;              // Uno/Nano: segundo UART sin bloquear interrupciones
+#endif
+
+CommandParser parser;
+
+// Recepción de bytes desde el YS-IRTM (cada código NEC llega como 3 bytes seguidos).
+uint8_t irRxBuffer[NEC_CODE_BYTES];
+uint8_t irRxCount = 0;
+unsigned long irLastByteMs = 0;
+unsigned long irIgnoreUntilMs = 0;
 
 bool learning = false;
 unsigned long learnDeadlineMs = 0;
@@ -1040,11 +1027,10 @@ void printIdField(bool hasId, long id) {
   }
 }
 
+
 void sendHello() {
-  Serial.print(F("{\"type\":\"hello\",\"fw\":\"" FIRMWARE_VERSION "\",\"board\":\"" BOARD_NAME
-                 "\",\"max_pulses\":"));
-  Serial.print(MAX_IR_PULSES);
-  Serial.println(F("}"));
+  Serial.println(F("{\"type\":\"hello\",\"fw\":\"" FIRMWARE_VERSION "\",\"board\":\"" BOARD_NAME
+                   "\",\"ir\":\"" IR_MODULE_NAME "\"}"));
 }
 
 void sendAck(const char* command, bool hasId, long id) {
@@ -1138,111 +1124,124 @@ void pollSensor(unsigned long nowMs) {
 }
 
 // -----------------------------------------------------------------------------
-//  Infrarrojo: aprendizaje
+//  Infrarrojo (YS-IRTM): recepción y aprendizaje
+//
+//  El módulo decodifica NEC por su cuenta y, por cada botón recibido, escribe
+//  3 bytes en su TXD: dirección alta, dirección baja y comando. No hay
+//  separador: delimitamos cada código por cantidad (3) y por silencio (30 ms).
+//  Mientras NO estamos aprendiendo, esos bytes se leen y se descartan.
 // -----------------------------------------------------------------------------
+void printHexByte(uint8_t value) {
+  const char digits[] = "0123456789ABCDEF";
+  Serial.print(digits[value >> 4]);
+  Serial.print(digits[value & 0x0F]);
+}
+
+void emitCapturedCode(const uint8_t* code) {
+  Serial.print(F("{\"type\":\"ir_captured\",\"protocol\":\"NEC\""));
+  printIdField(learnHasId, learnRequestId);
+  Serial.print(F(",\"code\":["));
+  for (uint8_t index = 0; index < NEC_CODE_BYTES; index++) {
+    if (index > 0) {
+      Serial.print(',');
+    }
+    Serial.print(code[index]);
+  }
+  Serial.print(F("],\"hex\":\""));
+  for (uint8_t index = 0; index < NEC_CODE_BYTES; index++) {
+    if (index > 0) {
+      Serial.print(' ');
+    }
+    printHexByte(code[index]);
+  }
+  Serial.println(F("\"}"));
+}
+
 void startLearning(bool hasId, long id) {
   learning = true;
   learnHasId = hasId;
   learnRequestId = id;
   learnDeadlineMs = millis() + IR_LEARN_TIMEOUT_MS;
-  IrReceiver.start();
+  irRxCount = 0;  // descartamos restos de códigos anteriores
   sendAck("ir_learn_start", hasId, id);
 }
 
 void stopLearning() {
   learning = false;
-  IrReceiver.stop();
 }
 
-// Publica la trama capturada en microsegundos, alternando marca y espacio.
-void emitCapturedFrame() {
-  const IRRawlenType rawLength = IrReceiver.decodedIRData.rawlen;  // incluye rawbuf[0]
-  Serial.print(F("{\"type\":\"ir_captured\",\"protocol\":\"RAW\",\"decoded\":\""));
-  Serial.print(getProtocolString(IrReceiver.decodedIRData.protocol));
-  Serial.print('"');
-  printIdField(learnHasId, learnRequestId);
-  Serial.print(F(",\"freq\":"));
-  Serial.print(IR_DEFAULT_FREQUENCY_KHZ);
-  Serial.print(F(",\"data\":["));
-  for (IRRawlenType index = 1; index < rawLength; index++) {
-    uint32_t micros = static_cast<uint32_t>(IrReceiver.irparams.rawbuf[index]) * MICROS_PER_TICK;
-    if (micros > 65000UL) {
-      micros = 65000UL;  // tope del contrato (IRSignal en el backend)
-    }
-    // Compensación: el receptor "estira" las marcas y "encoge" los espacios.
-    if (index & 1) {
-      micros = (micros > MARK_EXCESS_MICROS) ? micros - MARK_EXCESS_MICROS : micros;
-    } else {
-      micros += MARK_EXCESS_MICROS;
-    }
-    if (index > 1) {
-      Serial.print(',');
-    }
-    Serial.print(micros);
+void onIrCodeReceived(const uint8_t* code) {
+  if (!learning || static_cast<long>(millis() - irIgnoreUntilMs) < 0) {
+    return;  // nadie lo pidió, o es el eco de nuestra propia emisión
   }
-  Serial.println(F("]}"));
-}
-
-void pollLearning(unsigned long nowMs) {
-  if (!learning) {
-    return;
-  }
-  if (static_cast<long>(nowMs - learnDeadlineMs) >= 0) {
-    stopLearning();
-    sendError("ir_learn_start", learnHasId, learnRequestId, F("ir_timeout"),
-              F("No se recibio ninguna senal IR a tiempo"));
-    return;
-  }
-  if (!IrReceiver.decode()) {
-    return;
-  }
-
-  if (IrReceiver.decodedIRData.flags & IRDATA_FLAGS_WAS_OVERFLOW) {
-    stopLearning();
-    sendError("ir_learn_start", learnHasId, learnRequestId, F("ir_overflow"),
-              F("Trama mas larga que el buffer: usar Arduino Mega"));
-    return;
-  }
-
-  const uint16_t pulses = IrReceiver.decodedIRData.rawlen - 1;
-  if (pulses < IR_MIN_CAPTURE_PULSES) {
-    IrReceiver.resume();  // ruido o "repeat code" de NEC: seguimos escuchando
-    return;
-  }
-
-  emitCapturedFrame();
+  emitCapturedCode(code);
   stopLearning();
 }
 
+void pollIrModule(unsigned long nowMs) {
+  // Si pasó demasiado tiempo desde el último byte, el código anterior quedó
+  // incompleto (ruido o byte perdido): empezamos de nuevo.
+  if (irRxCount > 0 && nowMs - irLastByteMs > IR_FRAME_GAP_MS) {
+    irRxCount = 0;
+  }
+  while (irModule.available() > 0) {
+    irRxBuffer[irRxCount++] = static_cast<uint8_t>(irModule.read());
+    irLastByteMs = nowMs;
+    if (irRxCount == NEC_CODE_BYTES) {
+      onIrCodeReceived(irRxBuffer);
+      irRxCount = 0;
+    }
+  }
+}
+
+void pollLearningTimeout(unsigned long nowMs) {
+  if (learning && static_cast<long>(nowMs - learnDeadlineMs) >= 0) {
+    stopLearning();
+    sendError("ir_learn_start", learnHasId, learnRequestId, F("ir_timeout"),
+              F("No se recibio ningun codigo NEC a tiempo"));
+  }
+}
+
 // -----------------------------------------------------------------------------
-//  Infrarrojo: emisión
+//  Infrarrojo (YS-IRTM): emisión
+//  Trama hacia el módulo: [dirección A1] [F1 = emitir] [byte 1] [byte 2] [byte 3]
+//  El módulo agrega el byte de comando invertido de NEC y responde 0xF1.
 // -----------------------------------------------------------------------------
+bool transmitNec(const uint8_t* code) {
+  irRxCount = 0;
+  while (irModule.available() > 0) {
+    irModule.read();  // limpiamos restos antes de esperar la confirmación
+  }
+  const uint8_t frame[5] = {IR_MODULE_ADDRESS, IR_CMD_TRANSMIT, code[0], code[1], code[2]};
+  irModule.write(frame, sizeof(frame));
+  if (!IR_REQUIRE_MODULE_ACK) {
+    return true;
+  }
+  const unsigned long startMs = millis();
+  while (millis() - startMs < IR_ACK_TIMEOUT_MS) {
+    if (irModule.available() > 0 && irModule.read() == IR_CMD_TRANSMIT) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void handleIrSend() {
   const char* command = parser.command();
-  if (parser.overflowed()) {
-    sendError(command, parser.hasId(), parser.id(), F("ir_too_long"),
-              F("La trama supera max_pulses de esta placa"));
+  if (parser.codeInvalid() || parser.codeLength() != NEC_CODE_BYTES) {
+    sendError(command, parser.hasId(), parser.id(), F("bad_code"),
+              F("code debe ser [addr_hi, addr_lo, cmd] con valores 0..255"));
     return;
   }
-  uint16_t count = parser.pulseCount();
-  if (count < 3) {
-    sendError(command, parser.hasId(), parser.id(), F("ir_empty"), F("data debe tener pulsos"));
-    return;
+  const bool sent = transmitNec(parser.code());
+  // El receptor del propio módulo puede "escucharse": ignoramos lo que llegue enseguida.
+  irIgnoreUntilMs = millis() + IR_IGNORE_AFTER_SEND_MS;
+  if (sent) {
+    sendAck(command, parser.hasId(), parser.id());
+  } else {
+    sendError(command, parser.hasId(), parser.id(), F("ir_module_timeout"),
+              F("El YS-IRTM no confirmo: revisar TXD/RXD cruzados, 5V y GND"));
   }
-  if ((count & 1) == 0) {
-    count--;  // una trama válida empieza y termina con marca: descartamos el último espacio
-  }
-  const uint8_t frequency = parser.frequencyKhz() != 0 ? parser.frequencyKhz() : IR_DEFAULT_FREQUENCY_KHZ;
-
-  const bool wasLearning = learning;
-  if (wasLearning) {
-    IrReceiver.stop();  // no escuchar nuestro propio eco
-  }
-  IrSender.sendRaw(sendBuffer, count, frequency);  // el compilador elige la versión ticks o µs
-  if (wasLearning) {
-    IrReceiver.start();
-  }
-  sendAck(command, parser.hasId(), parser.id());
 }
 
 // -----------------------------------------------------------------------------
@@ -1278,6 +1277,7 @@ void pollSerial() {
     }
   }
 }
+
 
 // -----------------------------------------------------------------------------
 //  Puente LoRa opcional
@@ -1363,9 +1363,7 @@ void pollLora() {
 // -----------------------------------------------------------------------------
 void setup() {
   Serial.begin(SERIAL_BAUD);
-  IrSender.begin(PIN_IR_SENDER);
-  IrReceiver.begin(PIN_IR_RECEIVER, DISABLE_LED_FEEDBACK);
-  IrReceiver.stop();  // solo escuchamos en modo aprendizaje
+  irModule.begin(IR_MODULE_BAUD);
   initSensor();
 #if defined(ENABLE_LORA)
   initLora();
@@ -1376,9 +1374,10 @@ void setup() {
 void loop() {
   const unsigned long nowMs = millis();
   pollSerial();
-  pollLearning(nowMs);
-  // Mientras llega un comando largo no hacemos I2C: el buffer de recepción
-  // serie del AVR es de solo 64 bytes y no queremos perder caracteres.
+  pollIrModule(nowMs);
+  pollLearningTimeout(nowMs);
+  // Mientras llega un comando no hacemos I2C: el buffer de recepción serie
+  // del AVR es de solo 64 bytes y no queremos perder caracteres.
   if (!parser.lineInProgress()) {
     pollSensor(nowMs);
 #if defined(ENABLE_LORA)
@@ -1392,9 +1391,9 @@ void loop() {
 
 - **`F("...")`**: guarda los textos en la **flash** (32 KB) en lugar de la SRAM (2 KB). Sin `F()`, cada `Serial.print("...")` constante gastaría RAM.
 - **Sin `String`**: la clase `String` de Arduino pide memoria dinámica (*heap*) y en un AVR la fragmenta con el tiempo. Todo se imprime campo por campo.
-- **Sin `delay()` en el `loop`**: el sensor se consulta cada 1 s comparando con `millis()`, así el puerto serie y el receptor IR se atienden continuamente.
-- **No hay I²C mientras llega un comando** (`lineInProgress()`): el buffer de recepción serie del AVR es de 64 bytes. Una lectura I²C lenta en el medio de un `ir_send` de 2 KB podría desbordarlo.
-- **El receptor IR solo escucha en modo aprendizaje** (`IrReceiver.stop()` al arrancar): evita interrupciones de Timer2 innecesarias y que el Arduino "escuche su propio eco" al emitir.
+- **Sin `delay()` en el `loop`**: el sensor se consulta cada 1 s comparando con `millis()`, así el puerto USB y el YS-IRTM se atienden continuamente.
+- **No hay I²C mientras llega un comando** (`lineInProgress()`): el buffer de recepción serie del AVR es de 64 bytes y no queremos perder caracteres durante una lectura I²C.
+- **Una sola variable `irModule`** para las dos placas: en el Uno es un `AltSoftSerial` y en el Mega una referencia a `Serial1`. Ambos tienen la misma interfaz (`begin`, `available`, `read`, `write`), así que el resto del código no sabe ni le importa cuál es.
 
 ## 2.6 Aplicación de consola en Python (MVP)
 
@@ -1419,7 +1418,7 @@ Consola MVP — Central de Confort y Salud Ambiental (Fase 2).
 
 Valida el hardware ANTES de construir la web:
   1. Ver lecturas en vivo de CO2, temperatura y humedad.
-  2. Grabar un botón de un control remoto físico y guardarlo en un JSON local.
+  2. Grabar un botón de un control remoto físico (protocolo NEC) en un JSON local.
   3. Re-emitir un botón guardado y comprobar que el equipo responde.
 
 Uso:
@@ -1546,6 +1545,10 @@ def save_buttons(path: Path, buttons: dict[str, dict[str, Any]]) -> None:
     path.write_text(json.dumps(buttons, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def format_hex(code: list[int]) -> str:
+    return " ".join(f"{byte:02X}" for byte in code)
+
+
 # ------------------------------------------------------------------ indicadores
 def co2_label(ppm: int) -> str:
     if ppm < 1000:
@@ -1592,7 +1595,7 @@ def learn_button(link: ArduinoLink, buttons_file: Path) -> None:
     if ack is None or ack.get("type") != "ack":
         print(f"El Arduino no aceptó el modo aprendizaje: {ack}")
         return
-    print("👉 Apuntá el control al receptor KY-022 (a 5–30 cm) y presioná el botón UNA vez...")
+    print("👉 Apuntá el control al módulo YS-IRTM (a 5–30 cm) y presioná el botón UNA vez.")
     reply = link.wait_reply(request_id, {"ir_captured"}, LEARN_TIMEOUT_S)
     if reply is None:
         print("No llegó respuesta del Arduino.")
@@ -1601,11 +1604,10 @@ def learn_button(link: ArduinoLink, buttons_file: Path) -> None:
         print(f"✗ {reply.get('code')}: {reply.get('detail')}")
         return
 
-    pulses: list[int] = reply["data"]
-    print(f"✓ ¡Señal capturada! {len(pulses)} pulsos · protocolo detectado: {reply.get('decoded')}")
-    print(f"  Primeros pulsos (µs): {pulses[:8]}")
+    code: list[int] = reply["code"]
+    print(f"✓ ¡Código capturado! NEC {reply.get('hex') or format_hex(code)}")
     buttons = load_buttons(buttons_file)
-    buttons[name] = {"freq": reply.get("freq", 38), "data": pulses, "decoded": reply.get("decoded")}
+    buttons[name] = {"protocol": "NEC", "code": code}
     save_buttons(buttons_file, buttons)
     print(f"  Guardado en {buttons_file.name}.")
 
@@ -1618,17 +1620,14 @@ def send_button(link: ArduinoLink, buttons_file: Path) -> None:
     names = list(buttons)
     print()
     for index, name in enumerate(names, start=1):
-        print(f"  {index}. {name}  ({len(buttons[name]['data'])} pulsos)")
+        print(f"  {index}. {name}  (NEC {format_hex(buttons[name]['code'])})")
     choice = input("¿Qué botón emitimos? ").strip()
     if not choice.isdigit() or not 1 <= int(choice) <= len(names):
         print("Opción inválida.")
         return
     button = buttons[names[int(choice) - 1]]
-    max_pulses = (link.hello or {}).get("max_pulses")
-    if max_pulses is not None and len(button["data"]) > max_pulses:
-        print(f"⚠ La trama tiene {len(button['data'])} pulsos y esta placa admite {max_pulses}.")
     link.drain()
-    request_id = link.send("ir_send", freq=button["freq"], data=button["data"])
+    request_id = link.send("ir_send", code=button["code"])
     reply = link.wait_reply(request_id, {"ack"}, ACK_TIMEOUT_S)
     if reply and reply["type"] == "ack":
         print("✓ Señal emitida. ¿Respondió el equipo? (pitido, display, LED)")
@@ -1661,7 +1660,7 @@ def main() -> int:
     link.wait_hello()
     if link.hello:
         print(f"Conectado: firmware {link.hello['fw']} en placa '{link.hello['board']}' "
-              f"(máx. {link.hello['max_pulses']} pulsos IR)")
+              f"(infrarrojo: {link.hello.get('ir', '?')})")
     else:
         print("⚠ No llegó el saludo 'hello'. ¿Puerto correcto? ¿115200 baudios? Seguimos igual.")
 
@@ -1699,7 +1698,7 @@ if __name__ == "__main__":
 ### Una sesión típica
 
 ```text
-Conectado: firmware 1.0.0 en placa 'uno' (máx. 199 pulsos IR)
+Conectado: firmware 2.0.0 en placa 'uno' (infrarrojo: YS-IRTM)
 
 === Central de Confort — Consola MVP ===
   1. Ver lecturas en vivo
@@ -1712,24 +1711,23 @@ Conectado: firmware 1.0.0 en placa 'uno' (máx. 199 pulsos IR)
 20:14:10  CO₂   648 ppm  |   23.4 °C  |   48.1 %HR  →  🟢 Aire óptimo
 ^C
 > 2
-Nombre del botón (ej. 'Aire Living - Frío 24'): Aire Living - Apagar
-👉 Apuntá el control al receptor KY-022 (a 5–30 cm) y presioná el botón UNA vez...
-✓ ¡Señal capturada! 199 pulsos · protocolo detectado: UNKNOWN
-  Primeros pulsos (µs): [3050, 1600, 500, 1050, 500, 300, 500, 300]
+Nombre del botón (ej. 'Aire Living - Frío 24'): TV Living - Encender
+👉 Apuntá el control al módulo YS-IRTM (a 5–30 cm) y presioná el botón UNA vez.
+✓ ¡Código capturado! NEC 00 FF 45
   Guardado en botones.json.
 > 3
-  1. Aire Living - Apagar  (199 pulsos)
+  1. TV Living - Encender  (NEC 00 FF 45)
 ¿Qué botón emitimos? 1
 ✓ Señal emitida. ¿Respondió el equipo? (pitido, display, LED)
 ```
 
 🔧 **Nota de ingeniería — el `id` y el hilo lector.** La consola usa un **hilo** que lee el puerto sin parar y encola los mensajes. El menú, en cambio, espera "la respuesta con mi `id`". Sin el `id`, si justo llega una telemetría entre tu `ir_send` y su `ack`, confundirías una con otra. Es el mismo patrón que vas a ver, más robusto y asincrónico, en el `ArduinoSerialAdapter` de la Fase 4.
 
-🏆 **Hito desbloqueado — Fase 2:** desde la terminal apagás y prendés el aire acondicionado del living, y ves el CO₂ subir cuando te acercás a respirarle al sensor (probá: 30 segundos a 20 cm y sube a 1 000+ ppm).
+🏆 **Hito desbloqueado — Fase 2:** desde la terminal apagás y prendés un equipo NEC (la TV o el ventilador del living), y ves el CO₂ subir cuando te acercás a respirarle al sensor (probá: 30 segundos a 20 cm y sube a 1 000+ ppm).
 
 🚀 **Desafío opcional:**
 - **Calibración de temperatura:** compará la lectura del SCD40 con un termómetro confiable durante una hora y ajustá `scd4x.setTemperatureOffset()` en `initSensor()` (requiere detener la medición periódica antes de llamarla).
-- **Tramas largas en un Uno:** si `decoded` muestra un protocolo de *pulse distance* (por ejemplo `PulseDistance`), IRremote puede reenviarlo con `sendPulseDistanceWidthFromArray` usando muy poca RAM. Agregale al contrato un comando `ir_send_pd` con los parámetros decodificados.
+- **Más velocidad o varios módulos:** el YS-IRTM acepta `A1 F3 bb 00 00` para cambiar los baudios y `A1 F2 nn 00 00` para cambiar su dirección. Con direcciones distintas podés poner **dos módulos en el mismo bus** (uno por ambiente) y agregar un campo `module` al comando `ir_send`.
 
 ✅ **Checklist de pruebas — Fase 2**
 
@@ -1737,9 +1735,9 @@ Nombre del botón (ej. 'Aire Living - Frío 24'): Aire Living - Apagar
 - [ ] Cada ~5 s llega una `telemetry` con `co2`, `temp` y `hum` razonables (400–1 000 ppm, 15–30 °C).
 - [ ] Escribir `{"cmd":"ping","id":1}` en el Monitor Serie devuelve `{"type":"ack","cmd":"ping","id":1}`.
 - [ ] Escribir `hola` devuelve un `err` con `code` `bad_json`, o es ignorado (no hay `{`).
-- [ ] La consola graba un botón y `botones.json` contiene la trama.
+- [ ] La consola graba un botón y `botones.json` contiene `"code": [..., ..., ...]`.
 - [ ] Re-emitir el botón **hace responder al equipo real** a 3 m o más de distancia.
-- [ ] Si el aire no responde con un Uno pero sí registra la captura, probaste con un Mega antes de seguir.
+- [ ] Si un control da siempre `ir_timeout`, lo anotaste como "no NEC" (no es una falla del sistema).
 
 
 ---
@@ -1886,7 +1884,7 @@ backend/
 │   ├── value_objects/
 │   │   ├── co2_level.py              # CO2Level + AirQuality
 │   │   ├── temperature_range.py      # TemperatureRange (objetivo ± banda)
-│   │   └── ir_signal.py              # IRSignal (frecuencia + pulsos)
+│   │   └── ir_signal.py              # IRSignal (código NEC: 3 bytes)
 │   └── ports/
 │       ├── serial_gateway.py         # ISerialGateway
 │       ├── repositories.py           # IReadingRepository, IApplianceRepository, ...
@@ -2028,7 +2026,7 @@ class AccessDeniedError(DomainError):
 class HardwareError(DomainError):
     """El dispositivo físico no pudo cumplir la orden.
 
-    `code` replica los códigos del contrato serie (ir_timeout, ir_overflow,
+    `code` replica los códigos del contrato serie (ir_timeout, ir_module_timeout,
     disconnected) para que el frontend pueda mostrar mensajes humanos.
     """
 
@@ -2040,7 +2038,7 @@ class HardwareError(DomainError):
 
 ### Value Objects
 
-Un *Value Object* es un valor con reglas: **no puede existir en estado inválido**. Un `CO2Level(-5)` o un `IRSignal` con 3 000 pulsos explotan al construirse, así que el resto del código nunca tiene que volver a validar.
+Un *Value Object* es un valor con reglas: **no puede existir en estado inválido**. Un `CO2Level(-5)` o un `IRSignal` con un byte de valor 300 explotan al construirse, así que el resto del código nunca tiene que volver a validar.
 
 **`backend/domain/value_objects/co2_level.py`**
 
@@ -2122,42 +2120,52 @@ class TemperatureRange:
 **`backend/domain/value_objects/ir_signal.py`**
 
 ```python
-"""Value Object IRSignal: una trama infrarroja cruda (marcas y espacios en µs)."""
+"""Value Object IRSignal: un código infrarrojo NEC tal como lo maneja el YS-IRTM.
+
+El transceptor YS-IRTM trabaja con 3 bytes "útiles" del protocolo NEC:
+  * address_high y address_low: identifican al equipo (marca/modelo),
+  * command: identifica el botón.
+El cuarto byte de NEC (comando invertido) lo calcula y verifica el propio módulo.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from domain.exceptions import InvalidValueError
 
-MIN_PULSES = 3
-MAX_PULSES = 1000          # el firmware de Mega admite 749; dejamos margen al futuro
-MAX_PULSE_MICROS = 65_000  # el firmware satura en 12 750 µs igualmente
+PROTOCOL_NEC = "NEC"
 
 
 @dataclass(frozen=True)
 class IRSignal:
-    frequency_khz: int
-    pulses: tuple[int, ...]
+    address_high: int
+    address_low: int
+    command: int
+    protocol: str = PROTOCOL_NEC
 
     def __post_init__(self) -> None:
-        if not 30 <= self.frequency_khz <= 60:
-            raise InvalidValueError(f"Frecuencia IR inválida: {self.frequency_khz} kHz")
-        if not MIN_PULSES <= len(self.pulses) <= MAX_PULSES:
-            raise InvalidValueError(f"La trama debe tener entre {MIN_PULSES} y {MAX_PULSES} pulsos")
-        if any((not isinstance(pulse, int)) or not 1 <= pulse <= MAX_PULSE_MICROS for pulse in self.pulses):
-            raise InvalidValueError("Cada pulso debe ser un entero entre 1 y 65000 µs")
+        if self.protocol != PROTOCOL_NEC:
+            raise InvalidValueError("El YS-IRTM solo admite el protocolo NEC")
+        for name in ("address_high", "address_low", "command"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 255:
+                raise InvalidValueError(f"{name} debe ser un byte (0..255), llegó {value!r}")
 
     @classmethod
-    def from_list(cls, frequency_khz: int, pulses: list[int]) -> "IRSignal":
-        return cls(frequency_khz=frequency_khz, pulses=tuple(pulses))
+    def from_bytes(cls, code: list[int] | tuple[int, ...]) -> "IRSignal":
+        if len(code) != 3:
+            raise InvalidValueError("Un código NEC del YS-IRTM tiene exactamente 3 bytes")
+        return cls(address_high=code[0], address_low=code[1], command=code[2])
 
     @property
-    def pulse_count(self) -> int:
-        return len(self.pulses)
+    def code(self) -> tuple[int, int, int]:
+        """Los 3 bytes en el orden del contrato serie: [addr_hi, addr_lo, cmd]."""
+        return (self.address_high, self.address_low, self.command)
 
     @property
-    def duration_ms(self) -> float:
-        return sum(self.pulses) / 1000
+    def hex(self) -> str:
+        """Representación legible, igual a la que imprime el firmware: "00 FF 45"."""
+        return " ".join(f"{byte:02X}" for byte in self.code)
 ```
 
 ### Entidades
@@ -2376,7 +2384,8 @@ class ClimateRule:
 ```python
 """Puerto ISerialGateway: lo que el negocio necesita del hardware, sin saber cómo.
 
-Hoy lo implementa un Arduino por USB; mañana podría ser Ethernet W5500 o MQTT.
+Hoy lo implementa un Arduino por USB con un transceptor YS-IRTM (NEC); mañana
+podría ser Ethernet W5500, MQTT u otro módulo infrarrojo.
 """
 from __future__ import annotations
 
@@ -2400,7 +2409,7 @@ class ISerialGateway(ABC):
     @property
     @abstractmethod
     def device_info(self) -> dict[str, Any]:
-        """Datos del saludo 'hello' (fw, board, max_pulses) + estado de conexión."""
+        """Datos del saludo 'hello' (fw, board, ir) + estado de conexión."""
 
     @abstractmethod
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
@@ -2415,10 +2424,10 @@ class ISerialGateway(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def learn_ir(self) -> tuple[IRSignal, str]:
-        """Espera a que el usuario presione un botón. Devuelve (señal, protocolo detectado).
+    async def learn_ir(self) -> IRSignal:
+        """Espera a que el usuario presione un botón y devuelve el código NEC recibido.
 
-        Lanza HardwareError(code='ir_timeout' | 'ir_overflow' | 'disconnected' | 'timeout').
+        Lanza HardwareError(code='ir_timeout' | 'disconnected' | 'timeout').
         """
 
     @abstractmethod
@@ -2639,7 +2648,7 @@ class HelloMessage(_Incoming):
     type: Literal["hello"]
     fw: str
     board: str
-    max_pulses: int
+    ir: str = "YS-IRTM"          # módulo infrarrojo conectado al Arduino
 
 
 class TelemetryMessage(_Incoming):
@@ -2653,11 +2662,10 @@ class TelemetryMessage(_Incoming):
 
 class IrCapturedMessage(_Incoming):
     type: Literal["ir_captured"]
-    protocol: Literal["RAW"]
-    decoded: str = "UNKNOWN"     # protocolo reconocido por IRremote (informativo)
+    protocol: Literal["NEC"]
     id: int | None = None
-    freq: int = 38               # kHz
-    data: list[int] = Field(min_length=1)  # µs alternando marca/espacio
+    code: list[int] = Field(min_length=3, max_length=3)  # [addr_hi, addr_lo, cmd], 0..255
+    hex: str = ""                # "00 FF 45" (informativo, para logs y consola)
 
 
 class AckMessage(_Incoming):
@@ -2700,8 +2708,7 @@ class IrLearnCancelCommand(_Outgoing):
 class IrSendCommand(_Outgoing):
     cmd: Literal["ir_send"] = "ir_send"
     id: int
-    freq: int
-    data: list[int]
+    code: list[int] = Field(min_length=3, max_length=3)
 ```
 
 ### DTOs de la API (1:1 con el frontend)
@@ -2770,7 +2777,7 @@ class DeviceStatusDTO(BaseModel):
     connected: bool
     fw: str | None = None
     board: str | None = None
-    max_pulses: int | None = None
+    ir: str | None = None
     port: str | None = None
 
 
@@ -2783,8 +2790,9 @@ class CommandDTO(BaseModel):
     id: int
     appliance_id: int
     name: str
-    pulse_count: int
-    freq: int
+    protocol: str
+    code: list[int]
+    hex: str
     created_at: datetime
 
     @classmethod
@@ -2794,8 +2802,9 @@ class CommandDTO(BaseModel):
             id=command.id,
             appliance_id=command.appliance_id,
             name=command.name,
-            pulse_count=command.signal.pulse_count,
-            freq=command.signal.frequency_khz,
+            protocol=command.signal.protocol,
+            code=list(command.signal.code),
+            hex=command.signal.hex,
             created_at=command.created_at,
         )
 
@@ -2823,11 +2832,9 @@ class ApplianceDTO(BaseModel):
 
 class CapturedSignalDTO(BaseModel):
     capture_id: str
-    freq: int
-    pulse_count: int
-    duration_ms: float
-    decoded: str
-    data: list[int]
+    protocol: str
+    code: list[int]   # [addr_hi, addr_lo, cmd]
+    hex: str          # "00 FF 45"
 
 
 class TestCaptureIn(BaseModel):
@@ -3065,7 +3072,7 @@ class EvaluateCO2Alerts:
             return False
 ```
 
-### Caso de uso `EvaluateClimateAutomation` — protección del compresor
+### Caso de uso `EvaluateClimateAutomation` — banda muerta y protección del equipo
 
 ```mermaid
 flowchart TD
@@ -3098,7 +3105,7 @@ flowchart TD
 | 14:16 | 22,8 °C | encendido | **APAGAR** | ≤ 23 °C y pasaron 11 min |
 | 14:17 | 25,5 °C | apagado | ⏳ esperar | Pasó 1 min desde el apagado |
 
-🔧 **Nota de ingeniería — *short-cycling*.** El compresor de un aire es un motor que arranca contra la presión del refrigerante. Cada arranque consume una corriente de pico de 3 a 7 veces la nominal y calienta el bobinado; además, al apagarse, las presiones de alta y baja necesitan unos minutos para igualarse. Si lo encendés de nuevo antes, arranca "cuesta arriba". Los equipos modernos tienen su propia demora de 3 minutos, pero **ciclos cortos y repetidos** (prender 2 minutos, apagar 2 minutos) igual acortan su vida útil y gastan más energía. La banda muerta reduce cuántas veces *queremos* cambiar, y el tiempo mínimo garantiza que, aunque la lectura salte, nunca cambiamos más de una vez cada 10 minutos.
+🔧 **Nota de ingeniería — *short-cycling*.** La regla sirve para cualquier equipo NEC (ventilador, caloventor con control IR), pero el caso extremo es un compresor: el de un aire es un motor que arranca contra la presión del refrigerante. Cada arranque consume una corriente de pico de 3 a 7 veces la nominal y calienta el bobinado; además, al apagarse, las presiones de alta y baja necesitan unos minutos para igualarse. Si lo encendés de nuevo antes, arranca "cuesta arriba". Los equipos modernos tienen su propia demora de 3 minutos, pero **ciclos cortos y repetidos** (prender 2 minutos, apagar 2 minutos) igual acortan su vida útil y gastan más energía. La banda muerta reduce cuántas veces *queremos* cambiar, y el tiempo mínimo garantiza que, aunque la lectura salte, nunca cambiamos más de una vez cada 10 minutos.
 
 **`backend/application/use_cases/evaluate_climate_automation.py`**
 
@@ -3313,7 +3320,7 @@ class ProcessTelemetry:
         return reading
 ```
 
-El aprendizaje IR usa un **borrador en memoria**: la señal capturada no se guarda en la base hasta que el usuario la prueba y la confirma (Wizard, paso 3).
+El aprendizaje IR usa un **borrador en memoria**: el código NEC capturado no se guarda en la base hasta que el usuario lo prueba y lo confirma (Wizard, paso 3).
 
 ```mermaid
 sequenceDiagram
@@ -3331,11 +3338,12 @@ sequenceDiagram
     GW->>AR: {"cmd":"ir_learn_start","id":7}
     AR-->>GW: {"type":"ack","cmd":"ir_learn_start","id":7}
     Note over AR: El usuario presiona el control
-    AR-->>GW: {"type":"ir_captured","id":7,"data":[...]}
-    GW-->>UC: IRSignal + "NEC"
+    Note over AR: El YS-IRTM entrega 00 FF 45 por UART
+    AR-->>GW: {"type":"ir_captured","protocol":"NEC","id":7,"code":[0,255,69],"hex":"00 FF 45"}
+    GW-->>UC: IRSignal(0x00, 0xFF, 0x45)
     UC->>UC: drafts.put() → capture_id
-    UC->>WS: {"type":"ir_learning","status":"captured","pulse_count":67}
-    API-->>UI: {"capture_id":"Xy3…","pulse_count":67}
+    UC->>WS: {"type":"ir_learning","status":"captured","hex":"00 FF 45"}
+    API-->>UI: {"capture_id":"Xy3…","protocol":"NEC","code":[0,255,69],"hex":"00 FF 45"}
     UI->>API: POST /api/ir/test {"capture_id"}
     API->>GW: send_ir(borrador)
     UI->>API: POST /api/appliances/1/commands {"name":"Modo Noche","capture_id"}
@@ -3375,7 +3383,6 @@ DRAFT_TTL = timedelta(minutes=10)
 class CapturedDraft:
     capture_id: str
     signal: IRSignal
-    decoded: str
     captured_at: datetime
 
 
@@ -3386,9 +3393,9 @@ class CaptureDraftStore:
         self._clock = clock
         self._drafts: dict[str, CapturedDraft] = {}
 
-    def put(self, signal: IRSignal, decoded: str) -> CapturedDraft:
+    def put(self, signal: IRSignal) -> CapturedDraft:
         self._purge()
-        draft = CapturedDraft(secrets.token_urlsafe(8), signal, decoded, self._clock.now())
+        draft = CapturedDraft(secrets.token_urlsafe(8), signal, self._clock.now())
         self._drafts[draft.capture_id] = draft
         return draft
 
@@ -3421,19 +3428,19 @@ class StartIRLearning:
         async with self._lock:
             await self._events.publish({"type": "ir_learning", "status": "listening"})
             try:
-                signal, decoded = await self._gateway.learn_ir()
+                signal = await self._gateway.learn_ir()
             except HardwareError as exc:
                 await self._events.publish(
                     {"type": "ir_learning", "status": "failed", "code": exc.code, "detail": exc.detail}
                 )
                 raise
-            draft = self._drafts.put(signal, decoded)
+            draft = self._drafts.put(signal)
             await self._events.publish(
                 {
                     "type": "ir_learning",
                     "status": "captured",
                     "capture_id": draft.capture_id,
-                    "pulse_count": signal.pulse_count,
+                    "hex": signal.hex,
                 }
             )
             return draft
@@ -3597,8 +3604,8 @@ Diseño:
     y las entrega al event loop de asyncio con `call_soon_threadsafe`.
   * Una orden a la vez: el ciclo completo "escribir comando → esperar ack" se
     serializa con un asyncio.Lock. El Uno tiene un buffer serie de 64 bytes y
-    mientras emite IR (hasta ~150 ms) no lee el puerto: si le mandáramos otro
-    ir_send en ese momento, perdería caracteres.
+    mientras espera la confirmación del YS-IRTM (hasta 500 ms) no lee el puerto:
+    si le mandáramos otro ir_send en ese momento, perdería caracteres.
   * Correlación de respuestas por `id` (ack / err / ir_captured).
   * Reconexión automática con backoff si se desenchufa el USB.
 """
@@ -3633,7 +3640,6 @@ logger = logging.getLogger(__name__)
 
 ACK_TIMEOUT_S = 4.0
 LEARN_TIMEOUT_S = 20.0           # firmware: 15 s + margen
-SEND_TIMEOUT_PER_PULSE_S = 0.002  # tramas largas tardan más en transmitirse por USB y por IR
 HELLO_WAIT_S = 3.0               # el Arduino se reinicia al abrir el puerto (DTR)
 RECONNECT_MIN_S = 1.0
 RECONNECT_MAX_S = 30.0
@@ -3677,7 +3683,7 @@ class ArduinoSerialAdapter(ISerialGateway):
     def device_info(self) -> dict[str, Any]:
         info: dict[str, Any] = {"connected": self.is_connected, "port": self._port_in_use}
         if self._hello is not None:
-            info.update(fw=self._hello.fw, board=self._hello.board, max_pulses=self._hello.max_pulses)
+            info.update(fw=self._hello.fw, board=self._hello.board, ir=self._hello.ir)
         return info
 
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
@@ -3846,10 +3852,10 @@ class ArduinoSerialAdapter(ISerialGateway):
         return reply
 
     # ------------------------------------------------------------ casos IR
-    async def learn_ir(self) -> tuple[IRSignal, str]:
+    async def learn_ir(self) -> IRSignal:
         request_id = next(self._ids)
         # El Arduino responde con el MISMO id dos veces: primero ack y, cuando el
-        # usuario presiona el botón, ir_captured (o err ir_timeout / ir_overflow).
+        # usuario presiona el botón, ir_captured con el código NEC (o err ir_timeout).
         replies: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._pending[request_id] = replies
         try:
@@ -3868,7 +3874,7 @@ class ArduinoSerialAdapter(ISerialGateway):
             self._pending.pop(request_id, None)
 
         captured = IrCapturedMessage.model_validate(reply)
-        return IRSignal.from_list(captured.freq, captured.data), captured.decoded
+        return IRSignal.from_bytes(captured.code)
 
     async def cancel_learning(self) -> None:
         if self.is_connected:
@@ -3878,19 +3884,13 @@ class ArduinoSerialAdapter(ISerialGateway):
                 logger.debug("Cancelación de aprendizaje falló: %s", exc)
 
     async def send_ir(self, signal: IRSignal) -> None:
-        max_pulses = self._hello.max_pulses if self._hello else None
-        if max_pulses is not None and signal.pulse_count > max_pulses:
-            raise HardwareError(
-                "ir_too_long", f"La trama tiene {signal.pulse_count} pulsos y la placa admite {max_pulses}"
-            )
-        timeout_s = ACK_TIMEOUT_S + signal.pulse_count * SEND_TIMEOUT_PER_PULSE_S
-        command = IrSendCommand(id=next(self._ids), freq=signal.frequency_khz, data=list(signal.pulses))
-        await self._request(command, timeout_s)
+        command = IrSendCommand(id=next(self._ids), code=list(signal.code))
+        await self._request(command, ACK_TIMEOUT_S)
 ```
 
 ### `SimulatedGateway` — desarrollar sin hardware
 
-Con `SERIAL_PORT=simulator` en el `.env`, el backend usa un Arduino imaginario que genera CO₂ creciente, un nodo LoRa "dormitorio" y capturas IR sintéticas. Ideal para trabajar en la Fase 5 desde la notebook, en un bar.
+Con `SERIAL_PORT=simulator` en el `.env`, el backend usa un Arduino imaginario que genera CO₂ creciente, un nodo LoRa "dormitorio" y códigos NEC sintéticos, como si hubiera un YS-IRTM conectado. Ideal para trabajar en la Fase 5 desde la notebook, en un bar.
 
 **`backend/infrastructure/hardware/simulated_gateway.py`**
 
@@ -3898,7 +3898,7 @@ Con `SERIAL_PORT=simulator` en el `.env`, el backend usa un Arduino imaginario q
 """SimulatedGateway: un "Arduino de mentira" para desarrollar la web sin hardware.
 
 Se activa con SERIAL_PORT=simulator. Genera telemetría realista (CO2 que sube
-con la gente en casa y baja al ventilar) y simula el aprendizaje IR.
+con la gente en casa y baja al ventilar) y simula el aprendizaje IR de un YS-IRTM (códigos NEC).
 Es la prueba viviente de Puertos y Adaptadores: el resto del sistema no se entera.
 """
 from __future__ import annotations
@@ -3917,15 +3917,9 @@ LORA_INTERVAL_S = 30.0
 LEARN_DELAY_S = 2.5
 
 
-def fake_nec_frame(command_byte: int) -> list[int]:
-    """Trama NEC sintética (9 ms + 4,5 ms + 32 bits + stop) para el simulador."""
-    pulses = [9000, 4500]
-    payload = [0x00, 0xFF, command_byte, command_byte ^ 0xFF]
-    for byte in payload:
-        for bit in range(8):
-            pulses += [560, 1690 if (byte >> bit) & 1 else 560]
-    pulses.append(560)
-    return pulses
+def fake_nec_code() -> IRSignal:
+    """Código NEC sintético: dirección 00 FF (típica de controles genéricos) y un botón al azar."""
+    return IRSignal(address_high=0x00, address_low=0xFF, command=random.randint(0, 255))
 
 
 class SimulatedGateway(ISerialGateway):
@@ -3933,7 +3927,6 @@ class SimulatedGateway(ISerialGateway):
         self._on_telemetry: TelemetryHandler | None = None
         self._on_status: StatusHandler | None = None
         self._tasks: list[asyncio.Task[None]] = []
-        self._learning: asyncio.Task[tuple[IRSignal, str]] | None = None
         self._co2 = 650.0
         self._tick = 0
 
@@ -3943,7 +3936,7 @@ class SimulatedGateway(ISerialGateway):
 
     @property
     def device_info(self) -> dict[str, Any]:
-        return {"connected": True, "fw": "sim", "board": "simulator", "max_pulses": 749, "port": "simulator"}
+        return {"connected": True, "fw": "sim", "board": "simulator", "ir": "YS-IRTM (simulado)", "port": "simulator"}
 
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
         self._on_telemetry = on_telemetry
@@ -3991,17 +3984,17 @@ class SimulatedGateway(ISerialGateway):
                     }
                 )
 
-    async def learn_ir(self) -> tuple[IRSignal, str]:
+    async def learn_ir(self) -> IRSignal:
         await asyncio.sleep(LEARN_DELAY_S)  # "el usuario presiona el botón"
         if random.random() < 0.1:
             raise HardwareError("ir_timeout", "No se recibió ninguna señal a tiempo (simulado)")
-        return IRSignal.from_list(38, fake_nec_frame(random.randint(0, 255))), "NEC"
+        return fake_nec_code()
 
     async def cancel_learning(self) -> None:
         return None
 
     async def send_ir(self, signal: IRSignal) -> None:
-        await asyncio.sleep(signal.duration_ms / 1000 + 0.05)
+        await asyncio.sleep(0.12)  # una trama NEC dura ~68 ms + la confirmación del módulo
 ```
 
 ### Persistencia SQLite
@@ -4089,8 +4082,8 @@ CREATE TABLE IF NOT EXISTS commands (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     appliance_id  INTEGER NOT NULL REFERENCES appliances(id) ON DELETE CASCADE,
     name          TEXT    NOT NULL,
-    freq          INTEGER NOT NULL,
-    pulses        TEXT    NOT NULL,        -- JSON: [9000,4500,560,560,560]
+    protocol      TEXT    NOT NULL DEFAULT 'NEC',
+    code          TEXT    NOT NULL,        -- JSON: [0,255,69] = addr_hi, addr_lo, cmd
     created_at    TEXT    NOT NULL,
     UNIQUE (appliance_id, name)
 );
@@ -4319,20 +4312,20 @@ class SqliteCommandRepository(ICommandRepository):
         values = (
             command.appliance_id,
             command.name,
-            command.signal.frequency_khz,
-            json.dumps(list(command.signal.pulses)),
+            command.signal.protocol,
+            json.dumps(list(command.signal.code)),
             _to_iso(command.created_at),
         )
         with self._db.transaction() as connection:
             if command.id is None:
                 cursor = connection.execute(
-                    "INSERT INTO commands (appliance_id, name, freq, pulses, created_at) VALUES (?, ?, ?, ?, ?)",
+                    "INSERT INTO commands (appliance_id, name, protocol, code, created_at) VALUES (?, ?, ?, ?, ?)",
                     values,
                 )
                 command.id = cursor.lastrowid
             else:
                 connection.execute(
-                    "UPDATE commands SET appliance_id = ?, name = ?, freq = ?, pulses = ?, created_at = ? WHERE id = ?",
+                    "UPDATE commands SET appliance_id = ?, name = ?, protocol = ?, code = ?, created_at = ? WHERE id = ?",
                     (*values, command.id),
                 )
         return command
@@ -4347,7 +4340,7 @@ class SqliteCommandRepository(ICommandRepository):
             id=row["id"],
             appliance_id=row["appliance_id"],
             name=row["name"],
-            signal=IRSignal.from_list(row["freq"], json.loads(row["pulses"])),
+            signal=IRSignal.from_bytes(json.loads(row["code"])),
             created_at=_from_iso(row["created_at"]) or datetime.now(UTC),
         )
 
@@ -5061,11 +5054,9 @@ async def learn_signal(container: ContainerDep) -> CapturedSignalDTO:
     draft = await container.start_learning.execute()
     return CapturedSignalDTO(
         capture_id=draft.capture_id,
-        freq=draft.signal.frequency_khz,
-        pulse_count=draft.signal.pulse_count,
-        duration_ms=round(draft.signal.duration_ms, 1),
-        decoded=draft.decoded,
-        data=list(draft.signal.pulses),
+        protocol=draft.signal.protocol,
+        code=list(draft.signal.code),
+        hex=draft.signal.hex,
     )
 
 
@@ -5197,10 +5188,10 @@ def delete_climate_rule(rule_id: int, container: ContainerDep) -> None:
 
 | `type` | Cuándo | Campos |
 | :--- | :--- | :--- |
-| `device_status` | Al conectar y cuando el Arduino se conecta/desconecta | `connected`, `fw`, `board`, `max_pulses`, `port` |
+| `device_status` | Al conectar y cuando el Arduino se conecta/desconecta | `connected`, `fw`, `board`, `ir`, `port` |
 | `telemetry` | Cada lectura | `source`, `timestamp`, `co2`, `temp`, `hum`, `rssi`, `air_quality` |
 | `alert` | Cambio de nivel de CO₂ | `level`, `previous`, `co2` |
-| `ir_learning` | Progreso del wizard | `status` (`listening`/`captured`/`failed`), `pulse_count`, `code` |
+| `ir_learning` | Progreso del wizard | `status` (`listening`/`captured`/`failed`), `hex` (al capturar), `code`/`detail` (al fallar) |
 | `command_sent` | Alguien (o una regla) usó un botón | `appliance_id`, `command_id`, `command_name`, `origin`, `at` |
 
 **`backend/presentation/websockets/connection_hub.py`**
@@ -5328,9 +5319,8 @@ MAINTENANCE_INTERVAL_S = 6 * 3600
 HARDWARE_STATUS = {
     "ir_timeout": 408,
     "busy": 409,
-    "ir_overflow": 422,
-    "ir_too_long": 422,
-    "ir_empty": 422,
+    "bad_code": 422,
+    "ir_module_timeout": 502,
     "disconnected": 503,
     "not_found": 503,
     "timeout": 504,
@@ -5637,7 +5627,7 @@ class FakeGateway(ISerialGateway):
     def __init__(self) -> None:
         self.sent: list[IRSignal] = []
         self.fail_with: HardwareError | None = None
-        self.next_capture: IRSignal = IRSignal.from_list(38, [9000, 4500, 560, 560, 560])
+        self.next_capture: IRSignal = IRSignal(0x00, 0xFF, 0x45)
 
     @property
     def is_connected(self) -> bool:
@@ -5645,7 +5635,7 @@ class FakeGateway(ISerialGateway):
 
     @property
     def device_info(self) -> dict[str, Any]:
-        return {"connected": True, "fw": "test", "board": "fake", "max_pulses": 199, "port": None}
+        return {"connected": True, "fw": "test", "board": "fake", "ir": "YS-IRTM", "port": None}
 
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
         self.on_telemetry = on_telemetry
@@ -5656,10 +5646,10 @@ class FakeGateway(ISerialGateway):
     async def stop(self) -> None:
         return None
 
-    async def learn_ir(self) -> tuple[IRSignal, str]:
+    async def learn_ir(self) -> IRSignal:
         if self.fail_with:
             raise self.fail_with
-        return self.next_capture, "NEC"
+        return self.next_capture
 
     async def cancel_learning(self) -> None:
         return None
@@ -5771,8 +5761,8 @@ from tests.fakes import (
     RecordingNotifier,
 )
 
-ON_SIGNAL = IRSignal.from_list(38, [3000, 3000, 500, 1500, 500])
-OFF_SIGNAL = IRSignal.from_list(38, [3000, 3000, 500, 500, 500])
+ON_SIGNAL = IRSignal(0x10, 0xEF, 0x01)   # "Frío 24°"
+OFF_SIGNAL = IRSignal(0x10, 0xEF, 0x02)  # "Apagar"
 
 
 @pytest.fixture
@@ -5894,7 +5884,8 @@ class VirtualArduino:
         self.received: list[dict] = []
         self.learn_reply: dict | None = None
         threading.Thread(target=self._run, daemon=True).start()
-        self._write({"type": "hello", "fw": "1.0.0", "board": "uno", "max_pulses": 199})
+        self.send_reply: dict | None = None
+        self._write({"type": "hello", "fw": "2.0.0", "board": "uno", "ir": "YS-IRTM"})
 
     def _write(self, message: dict) -> None:
         self.device_side.write((json.dumps(message, separators=(",", ":")) + "\n").encode())
@@ -5917,12 +5908,13 @@ class VirtualArduino:
                 if command["cmd"] == "ir_learn_start":
                     self._write({"type": "ack", "cmd": "ir_learn_start", "id": request_id})
                     reply = self.learn_reply or {
-                        "type": "ir_captured", "protocol": "RAW", "decoded": "NEC", "id": request_id,
-                        "freq": 38, "data": [9000, 4500, 560, 1690, 560],
+                        "type": "ir_captured", "protocol": "NEC", "id": request_id,
+                        "code": [0, 255, 69], "hex": "00 FF 45",
                     }
                     self._write({**reply, "id": request_id})
                 elif command["cmd"] == "ir_send":
-                    self._write({"type": "ack", "cmd": "ir_send", "id": request_id})
+                    reply = self.send_reply or {"type": "ack", "cmd": "ir_send"}
+                    self._write({**reply, "id": request_id})
                 else:
                     self._write({"type": "ack", "cmd": command["cmd"], "id": request_id})
 
@@ -5998,33 +5990,34 @@ async def connected(monkeypatch):
 
 async def test_hello_telemetry_learn_and_send(connected) -> None:
     adapter, device, telemetry = connected
-    assert adapter.device_info["max_pulses"] == 199
+    assert adapter.device_info["ir"] == "YS-IRTM"
 
     device.telemetry()
     await asyncio.sleep(0.2)
     assert telemetry == [{"type": "telemetry", "co2": 620, "temp": 23.4, "hum": 48.2}]
 
-    signal, decoded = await adapter.learn_ir()
-    assert decoded == "NEC" and signal.pulses == (9000, 4500, 560, 1690, 560)
+    signal = await adapter.learn_ir()
+    assert signal.code == (0, 255, 69) and signal.hex == "00 FF 45"
 
     await adapter.send_ir(signal)
     sent = device.received[-1]
-    assert sent == {"cmd": "ir_send", "id": sent["id"], "freq": 38, "data": [9000, 4500, 560, 1690, 560]}
+    assert sent == {"cmd": "ir_send", "id": sent["id"], "code": [0, 255, 69]}
 
 
-async def test_learning_error_is_translated(connected) -> None:
+async def test_learning_timeout_is_translated(connected) -> None:
     adapter, device, _ = connected
-    device.learn_reply = {"type": "err", "cmd": "ir_learn_start", "code": "ir_overflow", "detail": "usar Mega"}
+    device.learn_reply = {"type": "err", "cmd": "ir_learn_start", "code": "ir_timeout", "detail": "sin codigo"}
     with pytest.raises(HardwareError) as error:
         await adapter.learn_ir()
-    assert error.value.code == "ir_overflow"
+    assert error.value.code == "ir_timeout"
 
 
-async def test_rejects_frames_longer_than_board_buffer(connected) -> None:
-    adapter, _, _ = connected
+async def test_module_not_confirming_is_reported(connected) -> None:
+    adapter, device, _ = connected
+    device.send_reply = {"type": "err", "cmd": "ir_send", "code": "ir_module_timeout", "detail": "sin 0xF1"}
     with pytest.raises(HardwareError) as error:
-        await adapter.send_ir(IRSignal.from_list(38, [500] * 201))
-    assert error.value.code == "ir_too_long"
+        await adapter.send_ir(IRSignal(0x00, 0xFF, 0x45))
+    assert error.value.code == "ir_module_timeout"
 ```
 
 **`backend/tests/test_api_integration.py`**
@@ -6079,7 +6072,7 @@ def test_full_ir_wizard_and_remote_flow(client: TestClient) -> None:
     appliance = client.post("/api/appliances", json={"name": "Aire Living", "room": "Living"}).json()
 
     captured = client.post("/api/ir/learn").json()
-    assert captured["pulse_count"] == 5
+    assert captured["protocol"] == "NEC" and captured["code"] == [0, 255, 69] and captured["hex"] == "00 FF 45"
 
     assert client.post("/api/ir/test", json={"capture_id": captured["capture_id"]}).status_code == 204
     saved = client.post(
@@ -6088,8 +6081,10 @@ def test_full_ir_wizard_and_remote_flow(client: TestClient) -> None:
     )
     assert saved.status_code == 201, saved.text
 
+    assert saved.json()["hex"] == "00 FF 45"
     sent = client.post(f"/api/commands/{saved.json()['id']}/send").json()
     assert sent["last_command_name"] == "Modo Noche"
+    assert sent["commands"][0]["code"] == [0, 255, 69]
     assert len(client.gateway.sent) == 2  # prueba + envío real
 
     # La captura ya se consumió: no se puede guardar dos veces.
@@ -6281,7 +6276,7 @@ Las páginas **nunca** llaman a `fetch` ni abren un `WebSocket`: piden un `Appli
 ```typescript
 // =============================================================================
 //  domain/models.ts — Modelos del negocio en el cliente.
-//  Los nombres de campo (co2, temp, hum, node, rssi, freq, data) son IDÉNTICOS
+//  Los nombres de campo (co2, temp, hum, node, rssi, protocol, code, hex) son IDÉNTICOS
 //  a los del contrato serie del firmware y a los DTOs del backend.
 // =============================================================================
 
@@ -6311,7 +6306,7 @@ export interface DeviceStatus {
   connected: boolean;
   fw?: string | null;
   board?: string | null;
-  max_pulses?: number | null;
+  ir?: string | null; // módulo infrarrojo, p. ej. "YS-IRTM"
   port?: string | null;
 }
 
@@ -6319,8 +6314,9 @@ export interface RemoteCommand {
   id: number;
   appliance_id: number;
   name: string;
-  pulse_count: number;
-  freq: number;
+  protocol: string; // "NEC"
+  code: number[]; // [addr_hi, addr_lo, cmd]
+  hex: string; // "00 FF 45"
   created_at: string;
 }
 
@@ -6333,13 +6329,12 @@ export interface Appliance {
   commands: RemoteCommand[];
 }
 
+/** Código NEC capturado por el YS-IRTM, pendiente de probar y guardar. */
 export interface CapturedSignal {
   capture_id: string;
-  freq: number;
-  pulse_count: number;
-  duration_ms: number;
-  decoded: string;
-  data: number[];
+  protocol: string; // "NEC"
+  code: number[]; // [addr_hi, addr_lo, cmd]
+  hex: string; // "00 FF 45"
 }
 
 export interface AlertRule {
@@ -6396,7 +6391,7 @@ export type LiveEvent =
       type: "ir_learning";
       status: "listening" | "captured" | "failed";
       capture_id?: string;
-      pulse_count?: number;
+      hex?: string;
       code?: string;
       detail?: string;
     }
@@ -7556,7 +7551,7 @@ export function DashboardPage() {
 
 **Decisiones de UX:**
 - **Agrupado por ambiente, después por equipo**: así se piensa en una casa ("el aire del living").
-- **"Último: Frío 24° · hace 5 min"**: el IR es unidireccional (el aire no responde "ok"), así que mostramos **lo último que se mandó** y quién/cuándo. Si tu pareja lo cambió desde su celular, lo ves en vivo por WebSocket.
+- **"Último: Encender · hace 5 min"**: el IR es unidireccional (la TV no responde "ok"; el `F1` del YS-IRTM solo confirma que **el módulo emitió**, no que el equipo lo recibió), así que mostramos **lo último que se mandó** y quién/cuándo. Si tu pareja lo cambió desde su celular, lo ves en vivo por WebSocket.
 - Feedback triple al tocar: el botón cambia a "Enviando…", vibración corta (Android) y *toast* "✓ Enviado".
 - Mientras se envía un botón, los demás se deshabilitan: evita mandar 5 órdenes con dedos nerviosos.
 
@@ -7676,17 +7671,18 @@ export function RemoteControlPage() {
 *Figura 5.5 — Los tres pasos: equipo, nombre del botón y captura con prueba.*
 
 **Decisiones de UX:**
-- **Un paso, una pregunta**: nadie tiene que entender qué es "una trama RAW".
+- **Un paso, una pregunta**: nadie tiene que entender qué es "un código NEC" (aunque se muestra, por ejemplo `00 FF 45`, para quien quiera anotarlo).
+- El paso 3 aclara **"Solo controles con protocolo NEC"** y, si no llega nada en 15 s, el mensaje sugiere que ese control probablemente no sea compatible.
 - Paso 2 ofrece **sugerencias** (*chips*) con los nombres más comunes: dos toques en lugar de tipear.
 - Paso 3 tiene **"Probar señal ahora" antes de "Guardar"**: si el aire no respondió, volvés a escuchar sin ensuciar la base.
-- Los errores del hardware se traducen a acciones: `ir_timeout` → "Acercá el control (5–30 cm)…", `ir_overflow` → "Usá un Arduino Mega".
+- Los errores del hardware se traducen a acciones: `ir_timeout` → "Acercá el control (5–30 cm)… si igual no responde, probablemente no usa NEC", `ir_module_timeout` → "Revisá TXD/RXD (cruzados), 5V y GND".
 
 ```mermaid
 stateDiagram-v2
     [*] --> idle
     idle --> listening: "Escuchar"
     listening --> captured: ir_captured
-    listening --> failed: ir_timeout / ir_overflow / disconnected
+    listening --> failed: ir_timeout / disconnected
     listening --> idle: "Cancelar"
     failed --> listening: "Volver a escuchar"
     captured --> testing: "Probar señal ahora"
@@ -7719,9 +7715,11 @@ export type LearningPhase =
   | "failed";
 
 const HUMAN_ERRORS: Record<string, string> = {
-  ir_timeout: "No llegó ninguna señal. Acercá el control (5–30 cm) y presioná el botón con firmeza.",
-  ir_overflow: "La señal es más larga de lo que entra en la memoria del Arduino Uno/Nano. Usá un Arduino Mega.",
-  ir_too_long: "La señal es más larga de lo que esta placa puede emitir. Usá un Arduino Mega.",
+  ir_timeout:
+    "No llegó ningún código. Acercá el control (5–30 cm) al módulo YS-IRTM. Si igual no responde, " +
+    "probablemente tu control no usa el protocolo NEC y este módulo no puede aprenderlo.",
+  ir_module_timeout: "El módulo YS-IRTM no confirmó el envío. Revisá TXD/RXD (cruzados), 5V y GND.",
+  bad_code: "El código guardado no es válido (deben ser 3 bytes NEC).",
   busy: "Ya hay otra captura en curso (¿alguien más está usando el asistente?).",
   disconnected: "El Arduino no está conectado. Revisá el cable USB.",
   not_found: "No se encontró el Arduino. Revisá el cable USB.",
@@ -7748,7 +7746,7 @@ export function useIrLearning() {
     const unsubscribe = live.subscribe((event) => {
       if (event.type !== "ir_learning") return;
       if (event.status === "listening") setLiveMessage("El sensor está escuchando…");
-      if (event.status === "captured") setLiveMessage(`¡Señal recibida! ${event.pulse_count} pulsos`);
+      if (event.status === "captured") setLiveMessage(`¡Código recibido! NEC ${event.hex}`);
       if (event.status === "failed") setLiveMessage(null);
     });
     return () => {
@@ -8005,6 +8003,7 @@ export function IRSetupWizardPage() {
             <>
               <div className="radar" aria-hidden="true">📡</div>
               <p>Tené a mano el control remoto original. Cuando toques “Escuchar”, tenés 15 segundos.</p>
+              <p className="muted">Solo controles con protocolo NEC (la mayoría de TVs, ventiladores, tiras LED y audio).</p>
               <button className="btn btn--primary btn--block btn--big" onClick={() => void learning.listen()}>
                 Escuchar
               </button>
@@ -8034,9 +8033,7 @@ export function IRSetupWizardPage() {
           {learning.signal && ["captured", "testing", "saving", "saved"].includes(learning.phase) && (
             <>
               <div className="alert alert--success">
-                <strong>¡Señal capturada!</strong> {learning.signal.pulse_count} pulsos · {learning.signal.freq} kHz ·{" "}
-                {learning.signal.duration_ms.toFixed(0)} ms
-                {learning.signal.decoded !== "UNKNOWN" && <> · protocolo {learning.signal.decoded}</>}
+                <strong>¡Señal capturada!</strong> {learning.signal.protocol} · {learning.signal.hex}
               </div>
               {learning.error && <div className="alert alert--error">{learning.error}</div>}
               {learning.phase === "saved" ? (
@@ -8972,7 +8969,7 @@ if __name__ == "__main__":
 2. Tocá **Compartir** (el cuadrado con una flecha hacia arriba) y deslizá hasta **"Agregar a inicio"**.
 3. Confirmá con **"Agregar"**. Listo: el ícono queda en la pantalla de inicio.
 
-🏆 **Hito desbloqueado — Fase 5:** los dos celulares tienen el ícono 🌿 en la pantalla de inicio; desde la app grabaste un botón nuevo con el wizard, lo probaste y lo usaste desde la botonera. Cuando uno toca "Frío 24°", el otro celular ve "Último: Frío 24° · recién".
+🏆 **Hito desbloqueado — Fase 5:** los dos celulares tienen el ícono 🌿 en la pantalla de inicio; desde la app grabaste un botón nuevo con el wizard, lo probaste y lo usaste desde la botonera. Cuando uno toca "Encender" en la TV, el otro celular ve "Último: Encender · recién".
 
 🚀 **Desafío opcional:**
 - **Modo oscuro** con `@media (prefers-color-scheme: dark)` redefiniendo las variables CSS de `:root`.
@@ -9361,8 +9358,8 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Ranuras** arriba y abajo (≥ 30 % de la superficie lateral) | El SCD40 necesita intercambiar aire con la sala; en una caja cerrada mide "su" aire | Impresión 3D con rejillas, o caja de madera con perforaciones de 4–5 mm |
 | **Separar el SCD40 del Arduino** (tabique o ≥ 5 cm) | El regulador y el ATmega calientan: la temperatura saldría 1–2 °C alta | Sensor en el compartimento inferior, Arduino arriba (el calor sube) |
-| **Ventana IR** frente al LED y al KY-022 | El infrarrojo no atraviesa madera ni plástico opaco | Un agujero de 6 mm, o un frente de acrílico **ahumado** (es transparente al IR de 940 nm) |
-| **Línea de vista** al aire acondicionado | El IR rebota en paredes claras, pero la línea directa da más alcance | Gabinete en un estante con vista al split |
+| **Ventana IR** frente al LED y al receptor del YS-IRTM | El infrarrojo no atraviesa madera ni plástico opaco | Un agujero de 6 mm, o un frente de acrílico **ahumado** (es transparente al IR de 940 nm) |
+| **Línea de vista** a los equipos (TV, ventilador) | El IR rebota en paredes claras, pero la línea directa da más alcance | Gabinete en un estante con vista a los equipos |
 | **Sin sol directo** ni cerca de la estufa | Temperatura falsa | — |
 | **Cable USB con alivio de tensión** | Un tirón no debe arrancar el conector | Pasacables o un nudo interno |
 
@@ -9393,12 +9390,12 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | Verificación | Resultado | Cómo se verificó |
 | :--- | :-: | :--- |
 | **Cero código truncado** | ✅ | Todos los bloques se insertan desde los archivos reales; `build_manual.py` busca `TODO` y `...` en los bloques de código y falla si aparecen fuera de usos legítimos del lenguaje (spread de JS, `tuple[int, ...]` de Python) |
-| Firmware compila en **Uno, Nano y Mega** (con y sin LoRa) | ✅ | `arduino-cli compile` con IRremote 4.7.1, Sensirion I2C SCD4x 1.1.0, LoRa 0.8.0, sin advertencias propias |
-| Parser serie del firmware | ✅ | Tests nativos en la PC: comandos, espacios, `\r\n`, desbordes, líneas cortadas y resincronización |
-| Backend | ✅ | `pytest`: 14 pruebas (casos de uso con *mocks*, adaptador contra un Arduino virtual, API completa con SQLite real) |
+| Firmware compila en **Uno, Nano y Mega** (con y sin LoRa) | ✅ | `arduino-cli compile` con AltSoftSerial 1.4, Sensirion I2C SCD4x 1.1.0, LoRa 0.8.0, sin advertencias propias; el sketch de prueba del YS-IRTM (1.5) también compila |
+| Parser serie del firmware | ✅ | Tests nativos en la PC: comandos, espacios, `\r\n`, bytes fuera de rango, `code` de más, líneas cortadas y resincronización |
+| Backend | ✅ | `pytest`: 20 pruebas (casos de uso con *mocks*, `IRSignal` NEC, adaptador contra un Arduino virtual, API completa con SQLite real) |
 | Frontend | ✅ | `tsc -b && vite build` sin errores (modo `strict`) |
-| Extremo a extremo | ✅ | Backend + simulador: login, WebSocket con telemetría en vivo, wizard IR, envío de un botón, historial, PWA servida |
-| **Diagramas Mermaid** | ✅ | Todos renderizados con `mermaid-cli` sin errores de sintaxis (`build_manual.py --check-mermaid`) |
+| Extremo a extremo | ✅ | Backend + simulador del YS-IRTM: login, wizard IR con código NEC, prueba, guardado y envío de un botón |
+| **Diagramas Mermaid** | ✅ | Los 21 diagramas renderizados con `mermaid-cli` sin errores de sintaxis (`build_manual.py --check-mermaid`) |
 
 ### Consistencia de contratos (C++ ↔ Python ↔ TypeScript)
 
@@ -9409,9 +9406,10 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | Humedad | `"hum"` | `TelemetryMessage.hum` | `Reading.hum` |
 | Nodo LoRa | `"node"` | `TelemetryMessage.node` | `Reading.source` (`node` o `"main"`) |
 | Señal LoRa | `"rssi"` | `TelemetryMessage.rssi` | `Reading.rssi` |
-| Frecuencia IR | `"freq"` | `IrCapturedMessage.freq` / `IrSendCommand.freq` | `CapturedSignal.freq` · `RemoteCommand.freq` |
-| Pulsos IR | `"data"` (µs) | `IrCapturedMessage.data` / `IrSendCommand.data` | `CapturedSignal.data` |
-| Protocolo detectado | `"decoded"` | `IrCapturedMessage.decoded` | `CapturedSignal.decoded` |
+| Protocolo IR | `"protocol"` (`"NEC"`) | `IrCapturedMessage.protocol` | `CapturedSignal.protocol` · `RemoteCommand.protocol` |
+| Código IR | `"code"` (3 bytes) | `IrCapturedMessage.code` / `IrSendCommand.code` | `CapturedSignal.code` · `RemoteCommand.code` |
+| Código legible | `"hex"` (`"00 FF 45"`) | `IrCapturedMessage.hex` → `IRSignal.hex` | `CapturedSignal.hex` · `RemoteCommand.hex` |
+| Módulo IR | `"ir"` (en `hello`) | `HelloMessage.ir` | `DeviceStatus.ir` |
 | Correlación | `"id"` | `*.id` | — (lo maneja el adaptador) |
 | Errores | `"code"`, `"detail"` | `ErrMessage` → `HardwareError(code)` | `ApiError.code` → `HUMAN_ERRORS` |
 
@@ -9421,8 +9419,7 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | :--- | :-: | :-: |
 | Arduino ↔ PC (USB) | 5 V | ✅ (masa del USB) |
 | SCD40 ↔ Arduino | 5 V (módulo 2,4–5,5 V), I²C con pull-ups del módulo | ✅ |
-| KY-022 ↔ Arduino | 5 V, salida digital activa en bajo | ✅ |
-| Etapa IR (2N2222A, 1 kΩ, 33 Ω, LED, 100 µF) | 5 V; base 4,2 mA; LED ~105 mA pulsados | ✅ (emisor a GND) |
+| YS-IRTM ↔ Arduino | 5 V; UART TTL de 5 V a 9600 baudios, TXD → D8 y RXD ← D9 (Mega: 19/18), sin conversor de nivel | ✅ |
 | LoRa SX1276 (opcional) | **3,3 V** con regulador y conversor de nivel | ✅ |
 
 ### Cumplimiento de restricciones
@@ -9438,8 +9435,8 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | Fase | Mermaid | Mockups / imágenes | Nota de ingeniería | Hito | Desafío | Checklist |
 | :--- | :-: | :-: | :-: | :-: | :-: | :-: |
 | 0 | 2 | — | ✅ | ✅ | ✅ | ✅ |
-| 1 | 4 | Protoboard | ✅ | ✅ | ✅ | ✅ |
-| 2 | 1 | — | ✅ | ✅ | ✅ | ✅ |
+| 1 | 4 | Protoboard (SCD40 + YS-IRTM) | ✅ | ✅ | ✅ | ✅ |
+| 2 | 2 | — | ✅ | ✅ | ✅ | ✅ |
 | 3 | 3 | — | ✅ | ✅ | ✅ | ✅ |
 | 4 | 5 | — | ✅ | ✅ | ✅ | ✅ |
 | 5 | 2 | 6 mockups + 2 guías PWA | ✅ | ✅ | ✅ | ✅ |
@@ -9453,11 +9450,11 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | :--- | :--- | :--- |
 | 100 % Arduino (ESP32/ESP8266 prohibidos) | Fases 1, 2, 6 | BOM, firmware y diagramas; compilado para `arduino:avr:uno/nano/mega` |
 | USB serie + alternativas W5500 y LoRa | Fases 1, 2, 3 | Contrato NDJSON; `ENABLE_LORA`; puerto `ISerialGateway` para Ethernet |
-| SCD40, KY-022, KY-005 con etapa NPN | Fase 1 | Tablas pin a pin, esquema Mermaid, cálculo de 33 Ω y 1 kΩ |
+| SCD40 + transceptor IR (**YS-IRTM**, reemplaza a KY-022/KY-005 con etapa NPN por decisión del usuario) | Fase 1 | Tablas pin a pin, esquema Mermaid, protocolo serie del módulo, sketch de prueba |
 | Consola Python antes de la web | Fase 2 | `consola/consola.py` con menú (lecturas, grabar, re-emitir) |
-| Advertencia de SRAM y Mega para tramas largas | Fase 2 (2.4) | `config.h` adapta buffers por placa; error `ir_overflow` |
+| Limitación de protocolo (solo NEC) documentada | Fases 0, 1, 2, 5 | Aviso en la visión, tabla de compatibilidad, error `ir_timeout` con mensaje claro en el wizard |
 | Clean Architecture en backend y frontend | Fases 3, 4, 5 | Dominio sin dependencias externas; puertos + adaptadores; Composition Root |
-| Seteo IR (aprender, probar, guardar) | Fases 4, 5 | `StartIRLearning` / `TestCapturedSignal` / `SaveLearnedCommand` + wizard de 3 pasos |
+| Seteo IR (aprender, probar, guardar) | Fases 4, 5 | `StartIRLearning` / `TestCapturedSignal` / `SaveLearnedCommand` + wizard de 3 pasos (códigos NEC) |
 | Uso a distancia y último estado | Fases 4, 5 | `SendIRCommand` + `Appliance.register_command` + botonera |
 | Alertas de CO₂ con histéresis, cooldown y Telegram | Fase 4 | `EvaluateCO2Alerts` + tests + `TelegramNotifierAdapter` |
 | Automatización Verano/Invierno con *deadband* y anti-short-cycling | Fase 4 | `ClimateRule.decide()` + `EvaluateClimateAutomation` + tests |
@@ -9480,16 +9477,17 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | `sensor_error` al arrancar | SDA/SCL invertidos o sin GND común | Revisar la tabla 1.3; en el Mega, SDA=20 y SCL=21 |
 | CO₂ siempre en 0 o fijo | Primer dato tras el arranque | Esperar 10 s; el firmware descarta el primer 0 |
 | Temperatura 2 °C más alta que la real | Autocalentamiento | Separar el sensor del Arduino; ajustar el *offset* (Desafío de la Fase 2) |
-| `ir_timeout` siempre | Pin S del KY-022 en otro pin, o control a más de 1 m | Verificar D4; acercar el control a 5–30 cm |
-| `ir_overflow` | Trama de aire demasiado larga para el Uno | Arduino Mega (mismo código) |
-| La captura sale bien pero el aire no responde | Trama truncada (Uno) o poco alcance | Mega; revisar la etapa NPN; acercar el emisor |
-| El LED no se ve en la cámara | LED invertido o transistor mal orientado | Ánodo a 33 Ω, cátodo al colector; revisar el pinout E-B-C |
+| `ir_timeout` siempre con un control | El control **no usa NEC** (típico de aires acondicionados) | No es una falla: ese equipo no es compatible con el YS-IRTM |
+| `ir_timeout` con todos los controles | TXD del módulo no llega a D8 (Mega: 19), o falta 5V/GND | Revisar cableado cruzado; probar el sketch de 1.5 |
+| `ir_module_timeout` al emitir | RXD del módulo no recibe desde D9 (Mega: 18), o el clon no responde `F1` | Revisar cableado; si emite igual, `IR_REQUIRE_MODULE_ACK = false` |
+| El módulo confirma pero el equipo no responde | Poco alcance o sin línea de vista | Acercar o reorientar el módulo; ventana IR en el gabinete |
+| Cambié la dirección del módulo y dejó de responder | `IR_MODULE_ADDRESS` no coincide | Usar la dirección universal `FA` para volver a `A1` (Fase 1.2) |
 | Algunos celulares no ven el destello | Filtro IR en la cámara principal | Usar la cámara **frontal** |
 | La app dice "Arduino desconectado" | Cable de solo carga, otro programa usa el puerto | Cerrar el Monitor Serie del IDE; usar cable de datos |
 | `Error 400: origin_mismatch` en Google | Origen no autorizado | Agregar la URL exacta en Google Cloud (6.1) |
 | Telegram no llega | El usuario nunca envió `/start` al bot, o `chat_id` incorrecto | Revisar con `getUpdates` |
 | No se puede instalar la PWA | La app no se sirve por HTTPS | Usar Tailscale `serve` o Cloudflare |
-| El aire se prende y se apaga seguido | Banda muerta chica o sensor en el chorro del aire | Banda ±1 °C o más; mover el sensor (1.2) |
+| El equipo se prende y se apaga seguido | Banda muerta chica o sensor en el chorro de aire | Banda ±1 °C o más; mover el sensor (1.2) |
 
 ---
 

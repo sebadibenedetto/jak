@@ -28,7 +28,6 @@ DRAFT_TTL = timedelta(minutes=10)
 class CapturedDraft:
     capture_id: str
     signal: IRSignal
-    decoded: str
     captured_at: datetime
 
 
@@ -39,9 +38,9 @@ class CaptureDraftStore:
         self._clock = clock
         self._drafts: dict[str, CapturedDraft] = {}
 
-    def put(self, signal: IRSignal, decoded: str) -> CapturedDraft:
+    def put(self, signal: IRSignal) -> CapturedDraft:
         self._purge()
-        draft = CapturedDraft(secrets.token_urlsafe(8), signal, decoded, self._clock.now())
+        draft = CapturedDraft(secrets.token_urlsafe(8), signal, self._clock.now())
         self._drafts[draft.capture_id] = draft
         return draft
 
@@ -74,19 +73,19 @@ class StartIRLearning:
         async with self._lock:
             await self._events.publish({"type": "ir_learning", "status": "listening"})
             try:
-                signal, decoded = await self._gateway.learn_ir()
+                signal = await self._gateway.learn_ir()
             except HardwareError as exc:
                 await self._events.publish(
                     {"type": "ir_learning", "status": "failed", "code": exc.code, "detail": exc.detail}
                 )
                 raise
-            draft = self._drafts.put(signal, decoded)
+            draft = self._drafts.put(signal)
             await self._events.publish(
                 {
                     "type": "ir_learning",
                     "status": "captured",
                     "capture_id": draft.capture_id,
-                    "pulse_count": signal.pulse_count,
+                    "hex": signal.hex,
                 }
             )
             return draft

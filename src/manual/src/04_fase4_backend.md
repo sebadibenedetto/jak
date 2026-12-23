@@ -27,7 +27,7 @@ pip install -r requirements-dev.txt
 
 ### Value Objects
 
-Un *Value Object* es un valor con reglas: **no puede existir en estado inválido**. Un `CO2Level(-5)` o un `IRSignal` con 3 000 pulsos explotan al construirse, así que el resto del código nunca tiene que volver a validar.
+Un *Value Object* es un valor con reglas: **no puede existir en estado inválido**. Un `CO2Level(-5)` o un `IRSignal` con un byte de valor 300 explotan al construirse, así que el resto del código nunca tiene que volver a validar.
 
 {{include:backend/domain/value_objects/co2_level.py|python}}
 
@@ -98,7 +98,7 @@ stateDiagram-v2
 
 {{include:backend/application/use_cases/evaluate_co2_alerts.py|python}}
 
-### Caso de uso `EvaluateClimateAutomation` — protección del compresor
+### Caso de uso `EvaluateClimateAutomation` — banda muerta y protección del equipo
 
 ```mermaid
 flowchart TD
@@ -131,7 +131,7 @@ flowchart TD
 | 14:16 | 22,8 °C | encendido | **APAGAR** | ≤ 23 °C y pasaron 11 min |
 | 14:17 | 25,5 °C | apagado | ⏳ esperar | Pasó 1 min desde el apagado |
 
-🔧 **Nota de ingeniería — *short-cycling*.** El compresor de un aire es un motor que arranca contra la presión del refrigerante. Cada arranque consume una corriente de pico de 3 a 7 veces la nominal y calienta el bobinado; además, al apagarse, las presiones de alta y baja necesitan unos minutos para igualarse. Si lo encendés de nuevo antes, arranca "cuesta arriba". Los equipos modernos tienen su propia demora de 3 minutos, pero **ciclos cortos y repetidos** (prender 2 minutos, apagar 2 minutos) igual acortan su vida útil y gastan más energía. La banda muerta reduce cuántas veces *queremos* cambiar, y el tiempo mínimo garantiza que, aunque la lectura salte, nunca cambiamos más de una vez cada 10 minutos.
+🔧 **Nota de ingeniería — *short-cycling*.** La regla sirve para cualquier equipo NEC (ventilador, caloventor con control IR), pero el caso extremo es un compresor: el de un aire es un motor que arranca contra la presión del refrigerante. Cada arranque consume una corriente de pico de 3 a 7 veces la nominal y calienta el bobinado; además, al apagarse, las presiones de alta y baja necesitan unos minutos para igualarse. Si lo encendés de nuevo antes, arranca "cuesta arriba". Los equipos modernos tienen su propia demora de 3 minutos, pero **ciclos cortos y repetidos** (prender 2 minutos, apagar 2 minutos) igual acortan su vida útil y gastan más energía. La banda muerta reduce cuántas veces *queremos* cambiar, y el tiempo mínimo garantiza que, aunque la lectura salte, nunca cambiamos más de una vez cada 10 minutos.
 
 {{include:backend/application/use_cases/evaluate_climate_automation.py|python}}
 
@@ -141,7 +141,7 @@ flowchart TD
 
 {{include:backend/application/use_cases/process_telemetry.py|python}}
 
-El aprendizaje IR usa un **borrador en memoria**: la señal capturada no se guarda en la base hasta que el usuario la prueba y la confirma (Wizard, paso 3).
+El aprendizaje IR usa un **borrador en memoria**: el código NEC capturado no se guarda en la base hasta que el usuario lo prueba y lo confirma (Wizard, paso 3).
 
 ```mermaid
 sequenceDiagram
@@ -159,11 +159,12 @@ sequenceDiagram
     GW->>AR: {"cmd":"ir_learn_start","id":7}
     AR-->>GW: {"type":"ack","cmd":"ir_learn_start","id":7}
     Note over AR: El usuario presiona el control
-    AR-->>GW: {"type":"ir_captured","id":7,"data":[...]}
-    GW-->>UC: IRSignal + "NEC"
+    Note over AR: El YS-IRTM entrega 00 FF 45 por UART
+    AR-->>GW: {"type":"ir_captured","protocol":"NEC","id":7,"code":[0,255,69],"hex":"00 FF 45"}
+    GW-->>UC: IRSignal(0x00, 0xFF, 0x45)
     UC->>UC: drafts.put() → capture_id
-    UC->>WS: {"type":"ir_learning","status":"captured","pulse_count":67}
-    API-->>UI: {"capture_id":"Xy3…","pulse_count":67}
+    UC->>WS: {"type":"ir_learning","status":"captured","hex":"00 FF 45"}
+    API-->>UI: {"capture_id":"Xy3…","protocol":"NEC","code":[0,255,69],"hex":"00 FF 45"}
     UI->>API: POST /api/ir/test {"capture_id"}
     API->>GW: send_ir(borrador)
     UI->>API: POST /api/appliances/1/commands {"name":"Modo Noche","capture_id"}
@@ -201,7 +202,7 @@ stateDiagram-v2
 
 ### `SimulatedGateway` — desarrollar sin hardware
 
-Con `SERIAL_PORT=simulator` en el `.env`, el backend usa un Arduino imaginario que genera CO₂ creciente, un nodo LoRa "dormitorio" y capturas IR sintéticas. Ideal para trabajar en la Fase 5 desde la notebook, en un bar.
+Con `SERIAL_PORT=simulator` en el `.env`, el backend usa un Arduino imaginario que genera CO₂ creciente, un nodo LoRa "dormitorio" y códigos NEC sintéticos, como si hubiera un YS-IRTM conectado. Ideal para trabajar en la Fase 5 desde la notebook, en un bar.
 
 {{include:backend/infrastructure/hardware/simulated_gateway.py|python}}
 
@@ -318,10 +319,10 @@ erDiagram
 
 | `type` | Cuándo | Campos |
 | :--- | :--- | :--- |
-| `device_status` | Al conectar y cuando el Arduino se conecta/desconecta | `connected`, `fw`, `board`, `max_pulses`, `port` |
+| `device_status` | Al conectar y cuando el Arduino se conecta/desconecta | `connected`, `fw`, `board`, `ir`, `port` |
 | `telemetry` | Cada lectura | `source`, `timestamp`, `co2`, `temp`, `hum`, `rssi`, `air_quality` |
 | `alert` | Cambio de nivel de CO₂ | `level`, `previous`, `co2` |
-| `ir_learning` | Progreso del wizard | `status` (`listening`/`captured`/`failed`), `pulse_count`, `code` |
+| `ir_learning` | Progreso del wizard | `status` (`listening`/`captured`/`failed`), `hex` (al capturar), `code`/`detail` (al fallar) |
 | `command_sent` | Alguien (o una regla) usó un botón | `appliance_id`, `command_id`, `command_name`, `origin`, `at` |
 
 {{include:backend/presentation/websockets/connection_hub.py|python}}

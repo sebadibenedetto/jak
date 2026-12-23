@@ -34,9 +34,8 @@ MAINTENANCE_INTERVAL_S = 6 * 3600
 HARDWARE_STATUS = {
     "ir_timeout": 408,
     "busy": 409,
-    "ir_overflow": 422,
-    "ir_too_long": 422,
-    "ir_empty": 422,
+    "bad_code": 422,
+    "ir_module_timeout": 502,
     "disconnected": 503,
     "not_found": 503,
     "timeout": 504,

@@ -11,9 +11,20 @@ Arduino (SCD40 + IR) + backend Python (FastAPI, Clean Architecture) + PWA React/
 | `backend/` | API FastAPI + WebSocket + SQLite |
 | `frontend/` | PWA React + TypeScript + Vite |
 | `deploy/` | `systemd`, servicio de Windows y respaldos |
+| `installer/` | Instalador de desarrollo para Windows (`install.cmd` en la raíz) |
+| `docs/` | Documentación del instalador |
 | `manual/` | Fuentes del manual, imágenes y `build_manual.py` |
 
-## Inicio rápido (sin hardware)
+## Inicio rápido en Windows (recomendado)
+
+```bat
+install.cmd          :: verifica e instala Python, Node, Arduino CLI, paquetes y .env de desarrollo
+installer\run.cmd    :: levanta backend (simulador) + frontend → http://localhost:5173
+```
+
+Guía completa, opciones y cómo sumar dependencias: [`docs/INSTALADOR.md`](docs/INSTALADOR.md).
+
+## Inicio rápido manual (cualquier SO, sin hardware)
 
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate

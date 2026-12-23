@@ -21,7 +21,7 @@ class HelloMessage(_Incoming):
     type: Literal["hello"]
     fw: str
     board: str
-    max_pulses: int
+    ir: str = "YS-IRTM"          # módulo infrarrojo conectado al Arduino
 
 
 class TelemetryMessage(_Incoming):
@@ -35,11 +35,10 @@ class TelemetryMessage(_Incoming):
 
 class IrCapturedMessage(_Incoming):
     type: Literal["ir_captured"]
-    protocol: Literal["RAW"]
-    decoded: str = "UNKNOWN"     # protocolo reconocido por IRremote (informativo)
+    protocol: Literal["NEC"]
     id: int | None = None
-    freq: int = 38               # kHz
-    data: list[int] = Field(min_length=1)  # µs alternando marca/espacio
+    code: list[int] = Field(min_length=3, max_length=3)  # [addr_hi, addr_lo, cmd], 0..255
+    hex: str = ""                # "00 FF 45" (informativo, para logs y consola)
 
 
 class AckMessage(_Incoming):
@@ -82,5 +81,4 @@ class IrLearnCancelCommand(_Outgoing):
 class IrSendCommand(_Outgoing):
     cmd: Literal["ir_send"] = "ir_send"
     id: int
-    freq: int
-    data: list[int]
+    code: list[int] = Field(min_length=3, max_length=3)

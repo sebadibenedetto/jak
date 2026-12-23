@@ -47,7 +47,7 @@ def test_full_ir_wizard_and_remote_flow(client: TestClient) -> None:
     appliance = client.post("/api/appliances", json={"name": "Aire Living", "room": "Living"}).json()
 
     captured = client.post("/api/ir/learn").json()
-    assert captured["pulse_count"] == 5
+    assert captured["protocol"] == "NEC" and captured["code"] == [0, 255, 69] and captured["hex"] == "00 FF 45"
 
     assert client.post("/api/ir/test", json={"capture_id": captured["capture_id"]}).status_code == 204
     saved = client.post(
@@ -56,8 +56,10 @@ def test_full_ir_wizard_and_remote_flow(client: TestClient) -> None:
     )
     assert saved.status_code == 201, saved.text
 
+    assert saved.json()["hex"] == "00 FF 45"
     sent = client.post(f"/api/commands/{saved.json()['id']}/send").json()
     assert sent["last_command_name"] == "Modo Noche"
+    assert sent["commands"][0]["code"] == [0, 255, 69]
     assert len(client.gateway.sent) == 2  # prueba + envío real
 
     # La captura ya se consumió: no se puede guardar dos veces.

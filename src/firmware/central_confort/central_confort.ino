@@ -1,34 +1,26 @@
 // =============================================================================
-//  Central de Confort y Salud Ambiental — Firmware v1.0.0
+//  Central de Confort y Salud Ambiental — Firmware v2.0.0
 //  Placas: Arduino Uno / Nano / Mega 2560 (100 % Arduino, sin Wi-Fi)
+//  Infrarrojo: transceptor serie YS-IRTM (protocolo NEC, UART 9600 baudios)
 //
 //  Responsabilidades (y nada más):
 //    1. Leer CO2 / temperatura / humedad del SCD40 y publicarlos.
-//    2. Capturar tramas IR crudas (modo aprendizaje) con el KY-022.
-//    3. Emitir tramas IR crudas con el LED IR + transistor NPN.
+//    2. Aprender códigos NEC: el YS-IRTM decodifica el control y nos manda 3 bytes.
+//    3. Emitir códigos NEC: le pedimos al YS-IRTM "A1 F1 xx yy zz".
 //    4. (Opcional) Reenviar telemetría de nodos LoRa.
 //
-//  Contrato serie: NDJSON a 115200 baudios (un objeto JSON por línea).
+//  Contrato serie con la PC: NDJSON a 115200 baudios (un objeto JSON por línea).
 //    Arduino → PC : hello | telemetry | ir_captured | ack | err
 //    PC → Arduino : ping | ir_learn_start | ir_learn_cancel | ir_send
 //  La lógica "inteligente" (alertas, reglas, horarios) vive en el backend.
 // =============================================================================
-#include "config.h"  // define RAW_BUFFER_LENGTH: debe ir ANTES de IRremote
+#include "config.h"
 
 #include <Wire.h>
 #include <SensirionI2cScd4x.h>
 
-// Silencio que da por terminada una trama (12 ms en Uno/Nano, 40 ms en Mega:
-// ver config.h). El valor por defecto de IRremote (8 ms) cortaría muchos aires.
-#define RECORD_GAP_MICROS IR_RECORD_GAP_MICROS
-#define NO_LED_FEEDBACK_CODE  // ahorra flash/RAM: no usamos el LED de feedback
-#include <IRremote.hpp>
-
-// Salvaguarda: si alguien activa SEND_PWM_BY_TIMER, IRremote fija el pin de
-// emisión por hardware y IrSender.begin(PIN_IR_SENDER) dejaría de significar
-// "emití por el pin 3". Preferimos que no compile a que falle en silencio.
-#if defined(IR_SEND_PIN)
-#error "IR_SEND_PIN definido: este firmware usa PWM por software en PIN_IR_SENDER"
+#if !IR_USE_HARDWARE_SERIAL1
+#include <AltSoftSerial.h>  // UART por Timer1: RX = D8, TX = D9 (fijos)
 #endif
 
 #include "CommandParser.h"
@@ -46,8 +38,19 @@ bool sensorReady = false;
 unsigned long lastSensorPollMs = 0;
 unsigned long lastSensorRetryMs = 0;
 
-IrSendUnit sendBuffer[MAX_IR_PULSES];  // buffer de emisión (ticks en Uno/Nano, µs en Mega)
-CommandParser parser(sendBuffer, MAX_IR_PULSES);
+#if IR_USE_HARDWARE_SERIAL1
+HardwareSerial& irModule = Serial1;  // Mega: UART por hardware (pines 18/19)
+#else
+AltSoftSerial irModule;              // Uno/Nano: segundo UART sin bloquear interrupciones
+#endif
+
+CommandParser parser;
+
+// Recepción de bytes desde el YS-IRTM (cada código NEC llega como 3 bytes seguidos).
+uint8_t irRxBuffer[NEC_CODE_BYTES];
+uint8_t irRxCount = 0;
+unsigned long irLastByteMs = 0;
+unsigned long irIgnoreUntilMs = 0;
 
 bool learning = false;
 unsigned long learnDeadlineMs = 0;
@@ -69,11 +72,10 @@ void printIdField(bool hasId, long id) {
   }
 }
 
+
 void sendHello() {
-  Serial.print(F("{\"type\":\"hello\",\"fw\":\"" FIRMWARE_VERSION "\",\"board\":\"" BOARD_NAME
-                 "\",\"max_pulses\":"));
-  Serial.print(MAX_IR_PULSES);
-  Serial.println(F("}"));
+  Serial.println(F("{\"type\":\"hello\",\"fw\":\"" FIRMWARE_VERSION "\",\"board\":\"" BOARD_NAME
+                   "\",\"ir\":\"" IR_MODULE_NAME "\"}"));
 }
 
 void sendAck(const char* command, bool hasId, long id) {
@@ -167,111 +169,124 @@ void pollSensor(unsigned long nowMs) {
 }
 
 // -----------------------------------------------------------------------------
-//  Infrarrojo: aprendizaje
+//  Infrarrojo (YS-IRTM): recepción y aprendizaje
+//
+//  El módulo decodifica NEC por su cuenta y, por cada botón recibido, escribe
+//  3 bytes en su TXD: dirección alta, dirección baja y comando. No hay
+//  separador: delimitamos cada código por cantidad (3) y por silencio (30 ms).
+//  Mientras NO estamos aprendiendo, esos bytes se leen y se descartan.
 // -----------------------------------------------------------------------------
+void printHexByte(uint8_t value) {
+  const char digits[] = "0123456789ABCDEF";
+  Serial.print(digits[value >> 4]);
+  Serial.print(digits[value & 0x0F]);
+}
+
+void emitCapturedCode(const uint8_t* code) {
+  Serial.print(F("{\"type\":\"ir_captured\",\"protocol\":\"NEC\""));
+  printIdField(learnHasId, learnRequestId);
+  Serial.print(F(",\"code\":["));
+  for (uint8_t index = 0; index < NEC_CODE_BYTES; index++) {
+    if (index > 0) {
+      Serial.print(',');
+    }
+    Serial.print(code[index]);
+  }
+  Serial.print(F("],\"hex\":\""));
+  for (uint8_t index = 0; index < NEC_CODE_BYTES; index++) {
+    if (index > 0) {
+      Serial.print(' ');
+    }
+    printHexByte(code[index]);
+  }
+  Serial.println(F("\"}"));
+}
+
 void startLearning(bool hasId, long id) {
   learning = true;
   learnHasId = hasId;
   learnRequestId = id;
   learnDeadlineMs = millis() + IR_LEARN_TIMEOUT_MS;
-  IrReceiver.start();
+  irRxCount = 0;  // descartamos restos de códigos anteriores
   sendAck("ir_learn_start", hasId, id);
 }
 
 void stopLearning() {
   learning = false;
-  IrReceiver.stop();
 }
 
-// Publica la trama capturada en microsegundos, alternando marca y espacio.
-void emitCapturedFrame() {
-  const IRRawlenType rawLength = IrReceiver.decodedIRData.rawlen;  // incluye rawbuf[0]
-  Serial.print(F("{\"type\":\"ir_captured\",\"protocol\":\"RAW\",\"decoded\":\""));
-  Serial.print(getProtocolString(IrReceiver.decodedIRData.protocol));
-  Serial.print('"');
-  printIdField(learnHasId, learnRequestId);
-  Serial.print(F(",\"freq\":"));
-  Serial.print(IR_DEFAULT_FREQUENCY_KHZ);
-  Serial.print(F(",\"data\":["));
-  for (IRRawlenType index = 1; index < rawLength; index++) {
-    uint32_t micros = static_cast<uint32_t>(IrReceiver.irparams.rawbuf[index]) * MICROS_PER_TICK;
-    if (micros > 65000UL) {
-      micros = 65000UL;  // tope del contrato (IRSignal en el backend)
-    }
-    // Compensación: el receptor "estira" las marcas y "encoge" los espacios.
-    if (index & 1) {
-      micros = (micros > MARK_EXCESS_MICROS) ? micros - MARK_EXCESS_MICROS : micros;
-    } else {
-      micros += MARK_EXCESS_MICROS;
-    }
-    if (index > 1) {
-      Serial.print(',');
-    }
-    Serial.print(micros);
+void onIrCodeReceived(const uint8_t* code) {
+  if (!learning || static_cast<long>(millis() - irIgnoreUntilMs) < 0) {
+    return;  // nadie lo pidió, o es el eco de nuestra propia emisión
   }
-  Serial.println(F("]}"));
-}
-
-void pollLearning(unsigned long nowMs) {
-  if (!learning) {
-    return;
-  }
-  if (static_cast<long>(nowMs - learnDeadlineMs) >= 0) {
-    stopLearning();
-    sendError("ir_learn_start", learnHasId, learnRequestId, F("ir_timeout"),
-              F("No se recibio ninguna senal IR a tiempo"));
-    return;
-  }
-  if (!IrReceiver.decode()) {
-    return;
-  }
-
-  if (IrReceiver.decodedIRData.flags & IRDATA_FLAGS_WAS_OVERFLOW) {
-    stopLearning();
-    sendError("ir_learn_start", learnHasId, learnRequestId, F("ir_overflow"),
-              F("Trama mas larga que el buffer: usar Arduino Mega"));
-    return;
-  }
-
-  const uint16_t pulses = IrReceiver.decodedIRData.rawlen - 1;
-  if (pulses < IR_MIN_CAPTURE_PULSES) {
-    IrReceiver.resume();  // ruido o "repeat code" de NEC: seguimos escuchando
-    return;
-  }
-
-  emitCapturedFrame();
+  emitCapturedCode(code);
   stopLearning();
 }
 
+void pollIrModule(unsigned long nowMs) {
+  // Si pasó demasiado tiempo desde el último byte, el código anterior quedó
+  // incompleto (ruido o byte perdido): empezamos de nuevo.
+  if (irRxCount > 0 && nowMs - irLastByteMs > IR_FRAME_GAP_MS) {
+    irRxCount = 0;
+  }
+  while (irModule.available() > 0) {
+    irRxBuffer[irRxCount++] = static_cast<uint8_t>(irModule.read());
+    irLastByteMs = nowMs;
+    if (irRxCount == NEC_CODE_BYTES) {
+      onIrCodeReceived(irRxBuffer);
+      irRxCount = 0;
+    }
+  }
+}
+
+void pollLearningTimeout(unsigned long nowMs) {
+  if (learning && static_cast<long>(nowMs - learnDeadlineMs) >= 0) {
+    stopLearning();
+    sendError("ir_learn_start", learnHasId, learnRequestId, F("ir_timeout"),
+              F("No se recibio ningun codigo NEC a tiempo"));
+  }
+}
+
 // -----------------------------------------------------------------------------
-//  Infrarrojo: emisión
+//  Infrarrojo (YS-IRTM): emisión
+//  Trama hacia el módulo: [dirección A1] [F1 = emitir] [byte 1] [byte 2] [byte 3]
+//  El módulo agrega el byte de comando invertido de NEC y responde 0xF1.
 // -----------------------------------------------------------------------------
+bool transmitNec(const uint8_t* code) {
+  irRxCount = 0;
+  while (irModule.available() > 0) {
+    irModule.read();  // limpiamos restos antes de esperar la confirmación
+  }
+  const uint8_t frame[5] = {IR_MODULE_ADDRESS, IR_CMD_TRANSMIT, code[0], code[1], code[2]};
+  irModule.write(frame, sizeof(frame));
+  if (!IR_REQUIRE_MODULE_ACK) {
+    return true;
+  }
+  const unsigned long startMs = millis();
+  while (millis() - startMs < IR_ACK_TIMEOUT_MS) {
+    if (irModule.available() > 0 && irModule.read() == IR_CMD_TRANSMIT) {
+      return true;
+    }
+  }
+  return false;
+}
+
 void handleIrSend() {
   const char* command = parser.command();
-  if (parser.overflowed()) {
-    sendError(command, parser.hasId(), parser.id(), F("ir_too_long"),
-              F("La trama supera max_pulses de esta placa"));
+  if (parser.codeInvalid() || parser.codeLength() != NEC_CODE_BYTES) {
+    sendError(command, parser.hasId(), parser.id(), F("bad_code"),
+              F("code debe ser [addr_hi, addr_lo, cmd] con valores 0..255"));
     return;
   }
-  uint16_t count = parser.pulseCount();
-  if (count < 3) {
-    sendError(command, parser.hasId(), parser.id(), F("ir_empty"), F("data debe tener pulsos"));
-    return;
+  const bool sent = transmitNec(parser.code());
+  // El receptor del propio módulo puede "escucharse": ignoramos lo que llegue enseguida.
+  irIgnoreUntilMs = millis() + IR_IGNORE_AFTER_SEND_MS;
+  if (sent) {
+    sendAck(command, parser.hasId(), parser.id());
+  } else {
+    sendError(command, parser.hasId(), parser.id(), F("ir_module_timeout"),
+              F("El YS-IRTM no confirmo: revisar TXD/RXD cruzados, 5V y GND"));
   }
-  if ((count & 1) == 0) {
-    count--;  // una trama válida empieza y termina con marca: descartamos el último espacio
-  }
-  const uint8_t frequency = parser.frequencyKhz() != 0 ? parser.frequencyKhz() : IR_DEFAULT_FREQUENCY_KHZ;
-
-  const bool wasLearning = learning;
-  if (wasLearning) {
-    IrReceiver.stop();  // no escuchar nuestro propio eco
-  }
-  IrSender.sendRaw(sendBuffer, count, frequency);  // el compilador elige la versión ticks o µs
-  if (wasLearning) {
-    IrReceiver.start();
-  }
-  sendAck(command, parser.hasId(), parser.id());
 }
 
 // -----------------------------------------------------------------------------
@@ -307,6 +322,7 @@ void pollSerial() {
     }
   }
 }
+
 
 // -----------------------------------------------------------------------------
 //  Puente LoRa opcional
@@ -392,9 +408,7 @@ void pollLora() {
 // -----------------------------------------------------------------------------
 void setup() {
   Serial.begin(SERIAL_BAUD);
-  IrSender.begin(PIN_IR_SENDER);
-  IrReceiver.begin(PIN_IR_RECEIVER, DISABLE_LED_FEEDBACK);
-  IrReceiver.stop();  // solo escuchamos en modo aprendizaje
+  irModule.begin(IR_MODULE_BAUD);
   initSensor();
 #if defined(ENABLE_LORA)
   initLora();
@@ -405,9 +419,10 @@ void setup() {
 void loop() {
   const unsigned long nowMs = millis();
   pollSerial();
-  pollLearning(nowMs);
-  // Mientras llega un comando largo no hacemos I2C: el buffer de recepción
-  // serie del AVR es de solo 64 bytes y no queremos perder caracteres.
+  pollIrModule(nowMs);
+  pollLearningTimeout(nowMs);
+  // Mientras llega un comando no hacemos I2C: el buffer de recepción serie
+  // del AVR es de solo 64 bytes y no queremos perder caracteres.
   if (!parser.lineInProgress()) {
     pollSensor(nowMs);
 #if defined(ENABLE_LORA)

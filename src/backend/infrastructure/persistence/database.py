@@ -36,8 +36,8 @@ CREATE TABLE IF NOT EXISTS commands (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
     appliance_id  INTEGER NOT NULL REFERENCES appliances(id) ON DELETE CASCADE,
     name          TEXT    NOT NULL,
-    freq          INTEGER NOT NULL,
-    pulses        TEXT    NOT NULL,        -- JSON: [9000,4500,560,560,560]
+    protocol      TEXT    NOT NULL DEFAULT 'NEC',
+    code          TEXT    NOT NULL,        -- JSON: [0,255,69] = addr_hi, addr_lo, cmd
     created_at    TEXT    NOT NULL,
     UNIQUE (appliance_id, name)
 );

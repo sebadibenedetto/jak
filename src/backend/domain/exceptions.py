@@ -20,7 +20,7 @@ class AccessDeniedError(DomainError):
 class HardwareError(DomainError):
     """El dispositivo físico no pudo cumplir la orden.
 
-    `code` replica los códigos del contrato serie (ir_timeout, ir_overflow,
+    `code` replica los códigos del contrato serie (ir_timeout, ir_module_timeout,
     disconnected) para que el frontend pueda mostrar mensajes humanos.
     """
 

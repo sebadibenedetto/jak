@@ -153,7 +153,7 @@ Las páginas **nunca** llaman a `fetch` ni abren un `WebSocket`: piden un `Appli
 
 **Decisiones de UX:**
 - **Agrupado por ambiente, después por equipo**: así se piensa en una casa ("el aire del living").
-- **"Último: Frío 24° · hace 5 min"**: el IR es unidireccional (el aire no responde "ok"), así que mostramos **lo último que se mandó** y quién/cuándo. Si tu pareja lo cambió desde su celular, lo ves en vivo por WebSocket.
+- **"Último: Encender · hace 5 min"**: el IR es unidireccional (la TV no responde "ok"; el `F1` del YS-IRTM solo confirma que **el módulo emitió**, no que el equipo lo recibió), así que mostramos **lo último que se mandó** y quién/cuándo. Si tu pareja lo cambió desde su celular, lo ves en vivo por WebSocket.
 - Feedback triple al tocar: el botón cambia a "Enviando…", vibración corta (Android) y *toast* "✓ Enviado".
 - Mientras se envía un botón, los demás se deshabilitan: evita mandar 5 órdenes con dedos nerviosos.
 
@@ -166,17 +166,18 @@ Las páginas **nunca** llaman a `fetch` ni abren un `WebSocket`: piden un `Appli
 *Figura 5.5 — Los tres pasos: equipo, nombre del botón y captura con prueba.*
 
 **Decisiones de UX:**
-- **Un paso, una pregunta**: nadie tiene que entender qué es "una trama RAW".
+- **Un paso, una pregunta**: nadie tiene que entender qué es "un código NEC" (aunque se muestra, por ejemplo `00 FF 45`, para quien quiera anotarlo).
+- El paso 3 aclara **"Solo controles con protocolo NEC"** y, si no llega nada en 15 s, el mensaje sugiere que ese control probablemente no sea compatible.
 - Paso 2 ofrece **sugerencias** (*chips*) con los nombres más comunes: dos toques en lugar de tipear.
 - Paso 3 tiene **"Probar señal ahora" antes de "Guardar"**: si el aire no respondió, volvés a escuchar sin ensuciar la base.
-- Los errores del hardware se traducen a acciones: `ir_timeout` → "Acercá el control (5–30 cm)…", `ir_overflow` → "Usá un Arduino Mega".
+- Los errores del hardware se traducen a acciones: `ir_timeout` → "Acercá el control (5–30 cm)… si igual no responde, probablemente no usa NEC", `ir_module_timeout` → "Revisá TXD/RXD (cruzados), 5V y GND".
 
 ```mermaid
 stateDiagram-v2
     [*] --> idle
     idle --> listening: "Escuchar"
     listening --> captured: ir_captured
-    listening --> failed: ir_timeout / ir_overflow / disconnected
+    listening --> failed: ir_timeout / disconnected
     listening --> idle: "Cancelar"
     failed --> listening: "Volver a escuchar"
     captured --> testing: "Probar señal ahora"
@@ -251,7 +252,7 @@ Los íconos PNG se generan con un script (requiere `pip install pillow`):
 2. Tocá **Compartir** (el cuadrado con una flecha hacia arriba) y deslizá hasta **"Agregar a inicio"**.
 3. Confirmá con **"Agregar"**. Listo: el ícono queda en la pantalla de inicio.
 
-🏆 **Hito desbloqueado — Fase 5:** los dos celulares tienen el ícono 🌿 en la pantalla de inicio; desde la app grabaste un botón nuevo con el wizard, lo probaste y lo usaste desde la botonera. Cuando uno toca "Frío 24°", el otro celular ve "Último: Frío 24° · recién".
+🏆 **Hito desbloqueado — Fase 5:** los dos celulares tienen el ícono 🌿 en la pantalla de inicio; desde la app grabaste un botón nuevo con el wizard, lo probaste y lo usaste desde la botonera. Cuando uno toca "Encender" en la TV, el otro celular ve "Último: Encender · recién".
 
 🚀 **Desafío opcional:**
 - **Modo oscuro** con `@media (prefers-color-scheme: dark)` redefiniendo las variables CSS de `:root`.

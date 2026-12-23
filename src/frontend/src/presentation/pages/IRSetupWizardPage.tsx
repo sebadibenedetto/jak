@@ -185,6 +185,7 @@ export function IRSetupWizardPage() {
             <>
               <div className="radar" aria-hidden="true">📡</div>
               <p>Tené a mano el control remoto original. Cuando toques “Escuchar”, tenés 15 segundos.</p>
+              <p className="muted">Solo controles con protocolo NEC (la mayoría de TVs, ventiladores, tiras LED y audio).</p>
               <button className="btn btn--primary btn--block btn--big" onClick={() => void learning.listen()}>
                 Escuchar
               </button>
@@ -214,9 +215,7 @@ export function IRSetupWizardPage() {
           {learning.signal && ["captured", "testing", "saving", "saved"].includes(learning.phase) && (
             <>
               <div className="alert alert--success">
-                <strong>¡Señal capturada!</strong> {learning.signal.pulse_count} pulsos · {learning.signal.freq} kHz ·{" "}
-                {learning.signal.duration_ms.toFixed(0)} ms
-                {learning.signal.decoded !== "UNKNOWN" && <> · protocolo {learning.signal.decoded}</>}
+                <strong>¡Señal capturada!</strong> {learning.signal.protocol} · {learning.signal.hex}
               </div>
               {learning.error && <div className="alert alert--error">{learning.error}</div>}
               {learning.phase === "saved" ? (

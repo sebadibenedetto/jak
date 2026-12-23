@@ -5,8 +5,8 @@ Diseño:
     y las entrega al event loop de asyncio con `call_soon_threadsafe`.
   * Una orden a la vez: el ciclo completo "escribir comando → esperar ack" se
     serializa con un asyncio.Lock. El Uno tiene un buffer serie de 64 bytes y
-    mientras emite IR (hasta ~150 ms) no lee el puerto: si le mandáramos otro
-    ir_send en ese momento, perdería caracteres.
+    mientras espera la confirmación del YS-IRTM (hasta 500 ms) no lee el puerto:
+    si le mandáramos otro ir_send en ese momento, perdería caracteres.
   * Correlación de respuestas por `id` (ack / err / ir_captured).
   * Reconexión automática con backoff si se desenchufa el USB.
 """
@@ -41,7 +41,6 @@ logger = logging.getLogger(__name__)
 
 ACK_TIMEOUT_S = 4.0
 LEARN_TIMEOUT_S = 20.0           # firmware: 15 s + margen
-SEND_TIMEOUT_PER_PULSE_S = 0.002  # tramas largas tardan más en transmitirse por USB y por IR
 HELLO_WAIT_S = 3.0               # el Arduino se reinicia al abrir el puerto (DTR)
 RECONNECT_MIN_S = 1.0
 RECONNECT_MAX_S = 30.0
@@ -85,7 +84,7 @@ class ArduinoSerialAdapter(ISerialGateway):
     def device_info(self) -> dict[str, Any]:
         info: dict[str, Any] = {"connected": self.is_connected, "port": self._port_in_use}
         if self._hello is not None:
-            info.update(fw=self._hello.fw, board=self._hello.board, max_pulses=self._hello.max_pulses)
+            info.update(fw=self._hello.fw, board=self._hello.board, ir=self._hello.ir)
         return info
 
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
@@ -254,10 +253,10 @@ class ArduinoSerialAdapter(ISerialGateway):
         return reply
 
     # ------------------------------------------------------------ casos IR
-    async def learn_ir(self) -> tuple[IRSignal, str]:
+    async def learn_ir(self) -> IRSignal:
         request_id = next(self._ids)
         # El Arduino responde con el MISMO id dos veces: primero ack y, cuando el
-        # usuario presiona el botón, ir_captured (o err ir_timeout / ir_overflow).
+        # usuario presiona el botón, ir_captured con el código NEC (o err ir_timeout).
         replies: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
         self._pending[request_id] = replies
         try:
@@ -276,7 +275,7 @@ class ArduinoSerialAdapter(ISerialGateway):
             self._pending.pop(request_id, None)
 
         captured = IrCapturedMessage.model_validate(reply)
-        return IRSignal.from_list(captured.freq, captured.data), captured.decoded
+        return IRSignal.from_bytes(captured.code)
 
     async def cancel_learning(self) -> None:
         if self.is_connected:
@@ -286,11 +285,5 @@ class ArduinoSerialAdapter(ISerialGateway):
                 logger.debug("Cancelación de aprendizaje falló: %s", exc)
 
     async def send_ir(self, signal: IRSignal) -> None:
-        max_pulses = self._hello.max_pulses if self._hello else None
-        if max_pulses is not None and signal.pulse_count > max_pulses:
-            raise HardwareError(
-                "ir_too_long", f"La trama tiene {signal.pulse_count} pulsos y la placa admite {max_pulses}"
-            )
-        timeout_s = ACK_TIMEOUT_S + signal.pulse_count * SEND_TIMEOUT_PER_PULSE_S
-        command = IrSendCommand(id=next(self._ids), freq=signal.frequency_khz, data=list(signal.pulses))
-        await self._request(command, timeout_s)
+        command = IrSendCommand(id=next(self._ids), code=list(signal.code))
+        await self._request(command, ACK_TIMEOUT_S)

@@ -145,7 +145,7 @@ class FakeGateway(ISerialGateway):
     def __init__(self) -> None:
         self.sent: list[IRSignal] = []
         self.fail_with: HardwareError | None = None
-        self.next_capture: IRSignal = IRSignal.from_list(38, [9000, 4500, 560, 560, 560])
+        self.next_capture: IRSignal = IRSignal(0x00, 0xFF, 0x45)
 
     @property
     def is_connected(self) -> bool:
@@ -153,7 +153,7 @@ class FakeGateway(ISerialGateway):
 
     @property
     def device_info(self) -> dict[str, Any]:
-        return {"connected": True, "fw": "test", "board": "fake", "max_pulses": 199, "port": None}
+        return {"connected": True, "fw": "test", "board": "fake", "ir": "YS-IRTM", "port": None}
 
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
         self.on_telemetry = on_telemetry
@@ -164,10 +164,10 @@ class FakeGateway(ISerialGateway):
     async def stop(self) -> None:
         return None
 
-    async def learn_ir(self) -> tuple[IRSignal, str]:
+    async def learn_ir(self) -> IRSignal:
         if self.fail_with:
             raise self.fail_with
-        return self.next_capture, "NEC"
+        return self.next_capture
 
     async def cancel_learning(self) -> None:
         return None
