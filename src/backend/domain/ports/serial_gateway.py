@@ -1,6 +1,7 @@
 """Puerto ISerialGateway: lo que el negocio necesita del hardware, sin saber cómo.
 
-Hoy lo implementa un Arduino por USB; mañana podría ser Ethernet W5500 o MQTT.
+Hoy lo implementa un Arduino por USB con un transceptor YS-IRTM (NEC); mañana
+podría ser Ethernet W5500, MQTT u otro módulo infrarrojo.
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ class ISerialGateway(ABC):
     @property
     @abstractmethod
     def device_info(self) -> dict[str, Any]:
-        """Datos del saludo 'hello' (fw, board, max_pulses) + estado de conexión."""
+        """Datos del saludo 'hello' (fw, board, ir) + estado de conexión."""
 
     @abstractmethod
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
@@ -39,10 +40,10 @@ class ISerialGateway(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def learn_ir(self) -> tuple[IRSignal, str]:
-        """Espera a que el usuario presione un botón. Devuelve (señal, protocolo detectado).
+    async def learn_ir(self) -> IRSignal:
+        """Espera a que el usuario presione un botón y devuelve el código NEC recibido.
 
-        Lanza HardwareError(code='ir_timeout' | 'ir_overflow' | 'disconnected' | 'timeout').
+        Lanza HardwareError(code='ir_timeout' | 'disconnected' | 'timeout').
         """
 
     @abstractmethod

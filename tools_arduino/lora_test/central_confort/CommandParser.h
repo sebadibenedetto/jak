@@ -1,25 +1,22 @@
 // =============================================================================
 //  CommandParser.h — Parser JSON "en streaming" para los comandos PC → Arduino
 //
-//  ¿Por qué no usar ArduinoJson? Un comando ir_send de un aire acondicionado
-//  puede traer 200–700 números. Guardar la línea completa (2–4 KB) o un
-//  documento JSON en memoria no entra en los 2 KB de SRAM de un Uno.
-//  Este parser procesa carácter por carácter y escribe los pulsos directo en el
-//  buffer de emisión: en Uno/Nano como "ticks" de 50 µs (1 byte por pulso) y en
-//  Mega como microsegundos exactos (2 bytes por pulso). Ver IrSendUnit en config.h.
+//  Procesa carácter por carácter, sin guardar la línea completa ni crear un
+//  documento JSON en memoria (útil en los 2 KB de SRAM de un Uno). Extrae solo
+//  lo que el contrato necesita: "cmd", "id" y el arreglo "code" (bytes NEC).
 //
 //  Formato soportado (subconjunto de JSON suficiente para nuestro contrato):
-//    {"cmd":"ir_send","id":7,"freq":38,"data":[9000,4500,560,560, ...]}
+//    {"cmd":"ir_send","id":7,"code":[0,255,69]}
 // =============================================================================
 #pragma once
 
 #include <Arduino.h>
 
-#include "config.h"
-
 class CommandParser {
  public:
-  CommandParser(IrSendUnit* pulses, uint16_t capacity);
+  static constexpr uint8_t MAX_CODE_BYTES = 8;  // el contrato usa 3; margen para el futuro
+
+  CommandParser();
 
   // Procesa un carácter. Devuelve true cuando se completó una línea con un
   // objeto JSON: en ese momento se pueden consultar los getters. Luego llamar
@@ -30,14 +27,12 @@ class CommandParser {
   const char* command() const { return command_; }
   bool hasId() const { return hasId_; }
   long id() const { return id_; }
-  uint8_t frequencyKhz() const { return frequencyKhz_; }
-  uint16_t pulseCount() const { return pulseCount_; }
-  bool overflowed() const { return overflowed_; }
+  const uint8_t* code() const { return code_; }
+  uint8_t codeLength() const { return codeLength_; }
+  bool codeInvalid() const { return codeInvalid_; }  // algún valor fuera de 0..255 o sobran bytes
   bool malformed() const { return malformed_; }
   // true si estamos a mitad de una línea (ya llegó '{' pero no '\n').
   bool lineInProgress() const { return sawObject_; }
-
-  static constexpr uint8_t MICROS_PER_TICK_VALUE = 50;
 
  private:
   static constexpr uint8_t KEY_SIZE = 12;
@@ -46,10 +41,6 @@ class CommandParser {
   void appendTextChar(char character);
   void finishString();
   void finishNumber();
-  void storePulse(uint32_t microseconds);
-
-  IrSendUnit* pulses_;
-  uint16_t capacity_;
 
   char key_[KEY_SIZE];
   char text_[TEXT_SIZE];
@@ -65,13 +56,13 @@ class CommandParser {
   bool inNumber_;
   bool inFraction_;
   bool negative_;
-  bool inDataArray_;
+  bool inCodeArray_;
   uint32_t number_;
 
   bool hasId_;
   long id_;
-  uint8_t frequencyKhz_;
-  uint16_t pulseCount_;
-  bool overflowed_;
+  uint8_t code_[MAX_CODE_BYTES];
+  uint8_t codeLength_;
+  bool codeInvalid_;
   bool malformed_;
 };

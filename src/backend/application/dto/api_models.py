@@ -59,7 +59,7 @@ class DeviceStatusDTO(BaseModel):
     connected: bool
     fw: str | None = None
     board: str | None = None
-    max_pulses: int | None = None
+    ir: str | None = None
     port: str | None = None
 
 
@@ -72,8 +72,9 @@ class CommandDTO(BaseModel):
     id: int
     appliance_id: int
     name: str
-    pulse_count: int
-    freq: int
+    protocol: str
+    code: list[int]
+    hex: str
     created_at: datetime
 
     @classmethod
@@ -83,8 +84,9 @@ class CommandDTO(BaseModel):
             id=command.id,
             appliance_id=command.appliance_id,
             name=command.name,
-            pulse_count=command.signal.pulse_count,
-            freq=command.signal.frequency_khz,
+            protocol=command.signal.protocol,
+            code=list(command.signal.code),
+            hex=command.signal.hex,
             created_at=command.created_at,
         )
 
@@ -112,11 +114,9 @@ class ApplianceDTO(BaseModel):
 
 class CapturedSignalDTO(BaseModel):
     capture_id: str
-    freq: int
-    pulse_count: int
-    duration_ms: float
-    decoded: str
-    data: list[int]
+    protocol: str
+    code: list[int]   # [addr_hi, addr_lo, cmd]
+    hex: str          # "00 FF 45"
 
 
 class TestCaptureIn(BaseModel):

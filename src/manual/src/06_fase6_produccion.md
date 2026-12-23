@@ -215,8 +215,8 @@ flowchart LR
 | :--- | :--- | :--- |
 | **Ranuras** arriba y abajo (≥ 30 % de la superficie lateral) | El SCD40 necesita intercambiar aire con la sala; en una caja cerrada mide "su" aire | Impresión 3D con rejillas, o caja de madera con perforaciones de 4–5 mm |
 | **Separar el SCD40 del Arduino** (tabique o ≥ 5 cm) | El regulador y el ATmega calientan: la temperatura saldría 1–2 °C alta | Sensor en el compartimento inferior, Arduino arriba (el calor sube) |
-| **Ventana IR** frente al LED y al KY-022 | El infrarrojo no atraviesa madera ni plástico opaco | Un agujero de 6 mm, o un frente de acrílico **ahumado** (es transparente al IR de 940 nm) |
-| **Línea de vista** al aire acondicionado | El IR rebota en paredes claras, pero la línea directa da más alcance | Gabinete en un estante con vista al split |
+| **Ventana IR** frente al LED y al receptor del YS-IRTM | El infrarrojo no atraviesa madera ni plástico opaco | Un agujero de 6 mm, o un frente de acrílico **ahumado** (es transparente al IR de 940 nm) |
+| **Línea de vista** a los equipos (TV, ventilador) | El IR rebota en paredes claras, pero la línea directa da más alcance | Gabinete en un estante con vista a los equipos |
 | **Sin sol directo** ni cerca de la estufa | Temperatura falsa | — |
 | **Cable USB con alivio de tensión** | Un tirón no debe arrancar el conector | Pasacables o un nudo interno |
 

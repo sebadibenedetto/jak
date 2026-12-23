@@ -1,36 +1,46 @@
-"""Value Object IRSignal: una trama infrarroja cruda (marcas y espacios en µs)."""
+"""Value Object IRSignal: un código infrarrojo NEC tal como lo maneja el YS-IRTM.
+
+El transceptor YS-IRTM trabaja con 3 bytes "útiles" del protocolo NEC:
+  * address_high y address_low: identifican al equipo (marca/modelo),
+  * command: identifica el botón.
+El cuarto byte de NEC (comando invertido) lo calcula y verifica el propio módulo.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 from domain.exceptions import InvalidValueError
 
-MIN_PULSES = 3
-MAX_PULSES = 1000          # el firmware de Mega admite 749; dejamos margen al futuro
-MAX_PULSE_MICROS = 65_000  # el firmware satura en 12 750 µs igualmente
+PROTOCOL_NEC = "NEC"
 
 
 @dataclass(frozen=True)
 class IRSignal:
-    frequency_khz: int
-    pulses: tuple[int, ...]
+    address_high: int
+    address_low: int
+    command: int
+    protocol: str = PROTOCOL_NEC
 
     def __post_init__(self) -> None:
-        if not 30 <= self.frequency_khz <= 60:
-            raise InvalidValueError(f"Frecuencia IR inválida: {self.frequency_khz} kHz")
-        if not MIN_PULSES <= len(self.pulses) <= MAX_PULSES:
-            raise InvalidValueError(f"La trama debe tener entre {MIN_PULSES} y {MAX_PULSES} pulsos")
-        if any((not isinstance(pulse, int)) or not 1 <= pulse <= MAX_PULSE_MICROS for pulse in self.pulses):
-            raise InvalidValueError("Cada pulso debe ser un entero entre 1 y 65000 µs")
+        if self.protocol != PROTOCOL_NEC:
+            raise InvalidValueError("El YS-IRTM solo admite el protocolo NEC")
+        for name in ("address_high", "address_low", "command"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 255:
+                raise InvalidValueError(f"{name} debe ser un byte (0..255), llegó {value!r}")
 
     @classmethod
-    def from_list(cls, frequency_khz: int, pulses: list[int]) -> "IRSignal":
-        return cls(frequency_khz=frequency_khz, pulses=tuple(pulses))
+    def from_bytes(cls, code: list[int] | tuple[int, ...]) -> "IRSignal":
+        if len(code) != 3:
+            raise InvalidValueError("Un código NEC del YS-IRTM tiene exactamente 3 bytes")
+        return cls(address_high=code[0], address_low=code[1], command=code[2])
 
     @property
-    def pulse_count(self) -> int:
-        return len(self.pulses)
+    def code(self) -> tuple[int, int, int]:
+        """Los 3 bytes en el orden del contrato serie: [addr_hi, addr_lo, cmd]."""
+        return (self.address_high, self.address_low, self.command)
 
     @property
-    def duration_ms(self) -> float:
-        return sum(self.pulses) / 1000
+    def hex(self) -> str:
+        """Representación legible, igual a la que imprime el firmware: "00 FF 45"."""
+        return " ".join(f"{byte:02X}" for byte in self.code)

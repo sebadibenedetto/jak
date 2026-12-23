@@ -3,7 +3,7 @@
 
 # Fase 1 — Armado y documentación del hardware
 
-> **Objetivo:** tener todo el hardware conectado sobre una protoboard, con cada cable justificado y cada valor de resistencia calculado. Al final de esta fase todavía no hay firmware "de verdad": solo comprobamos que nada se calienta y que el LED IR emite.
+> **Objetivo:** tener todo el hardware conectado sobre una protoboard, con cada cable justificado. Al final de esta fase todavía no hay firmware "de verdad": solo comprobamos que el transceptor infrarrojo habla con el Arduino y que nada se calienta.
 
 ## 1.1 Lista de materiales (BOM)
 
@@ -11,25 +11,24 @@
 
 | # | Componente | Cant. | Función | Qué revisar al comprarlo |
 | :-- | :--- | :-: | :--- | :--- |
-| 1 | **Arduino Uno R3** o **Nano** (ATmega328P) | 1 | Cerebro del nodo | Original o clon con CH340: ambos sirven. Si tus aires tienen tramas muy largas, preferí directamente el **Mega 2560** (ver 2.4). |
-| 1b | **Arduino Mega 2560** (alternativa recomendada) | — | Igual, con 8 KB de SRAM | Ideal para aires acondicionados con tramas de 200–450 pulsos. |
+| 1 | **Arduino Uno R3** o **Nano** (ATmega328P) | 1 | Cerebro del nodo | Original o clon con CH340: ambos sirven. |
+| 1b | **Arduino Mega 2560** (alternativa) | — | Igual, con 4 UART por hardware y 8 KB de SRAM | Útil si vas a sumar muchos periféricos (LoRa, display, más sensores). |
 | 2 | **Módulo SCD40** (Sensirion) | 1 | CO₂ NDIR + temperatura + humedad | Que diga **SCD40/SCD41** (NDIR fotoacústico) y no "eCO₂" (los SGP30/CCS811 *estiman* el CO₂, no lo miden). Que el módulo acepte 5 V (casi todos: el chip admite 2,4–5,5 V). |
-| 3 | **KY-022** (receptor HX1838 / VS1838B) | 1 | Captura señales IR de 38 kHz | Que sea el módulo de 3 pines con LED indicador. |
-| 4 | **KY-005** o **LED IR 940 nm de 5 mm** (TSAL6200, IR333-A o similar) | 1–2 | Emisor IR | Longitud de onda **940 nm** (la de los controles). Si podés, comprá un TSAL6200 suelto: tiene hoja de datos clara (1 A pulsado). |
-| 5 | **Transistor NPN 2N2222A** (TO-92) | 1 | Etapa de potencia del LED IR | Alternativa: **BC337** (800 mA). El **BC547** sirve solo bajando la corriente (ver 1.4). |
-| 6 | Cable **USB** de datos | 1 | Alimentación + comunicación serie | ¡Que sea de **datos**! Muchos cables de carga no tienen los hilos D+/D−. |
+| 3 | **Transceptor IR serie YS-IRTM** ("NEC Infrared Codec Module") | 1 | Recibe **y** emite infrarrojo; se comunica por **UART** | 4 pines `GND · RXD · TXD · 5V`. Trae su propio microcontrolador, receptor de 38 kHz y LED emisor. **Solo trabaja con el protocolo NEC** (ver 1.2). |
+| 4 | Cable **USB** de datos | 1 | Alimentación + comunicación serie con la PC | ¡Que sea de **datos**! Muchos cables de carga no tienen los hilos D+/D−. |
 
 ### Componentes pasivos y de armado
 
 | # | Componente | Cant. | Uso |
 | :-- | :--- | :-: | :--- |
-| 7 | Resistencia **1 kΩ** ¼ W | 1 | Base del transistor (limita la corriente del pin) |
-| 8 | Resistencia **33 Ω** ¼ W (o ½ W) | 1 | Limitadora del LED IR (~100 mA pulsados) |
-| 9 | Capacitor electrolítico **100 µF / 16 V** | 1 | Reserva de energía local para los pulsos del LED |
-| 10 | Capacitor cerámico **100 nF** | 2 | Desacople junto al SCD40 y al KY-022 (opcional pero recomendado) |
-| 11 | Protoboard de 830 puntos | 1 | Prototipo |
-| 12 | Cables Dupont macho-macho y macho-hembra | 20 | Conexiones |
-| 13 | Placa perforada + headers hembra | 1 | Versión definitiva (Fase 6) |
+| 5 | Capacitor cerámico **100 nF** | 2 | Desacople junto al SCD40 y al YS-IRTM (opcional pero recomendado) |
+| 6 | Capacitor electrolítico **47–100 µF / 16 V** | 1 | Reserva local junto al YS-IRTM para los picos del LED (opcional) |
+| 7 | Protoboard de 830 puntos | 1 | Prototipo |
+| 8 | Cables Dupont macho-macho y macho-hembra | 15 | Conexiones |
+| 9 | Placa perforada + headers hembra | 1 | Versión definitiva (Fase 6) |
+| 10 | (Opcional) **LED IR 940 nm** + cable de 1–2 m | 1 | Extender el emisor hacia el equipo si el módulo queda lejos (ver Desafío) |
+
+> 🧹 **Lo que ya no hace falta:** con el YS-IRTM desaparecen el KY-022, el KY-005, el transistor NPN, las resistencias de base y limitadora, y la librería IRremote. El módulo resuelve internamente la etapa de potencia del LED y la demodulación de 38 kHz.
 
 ### Opcionales (puente LoRa)
 
@@ -44,12 +43,47 @@
 
 | Módulo | Alimentación | Protocolo | Consumo típico | Precauciones |
 | :--- | :--- | :--- | :--- | :--- |
-| **Arduino Uno/Nano** | 5 V por USB | — | ~45 mA | Pines: máx. **20 mA recomendados** (40 mA absoluto) por pin |
+| **Arduino Uno/Nano** | 5 V por USB | — | ~45 mA | Pines: máx. **20 mA recomendados** por pin |
 | **SCD40** | 2,4–5,5 V (usamos **5 V**) | **I²C**, dirección `0x62`, hasta 100 kHz | ~15 mA promedio, picos de ~115 mA a 5 V | Bus I²C corto (< 50 cm con Dupont). Necesita **aire libre alrededor** y alejarse del aire acondicionado |
-| **KY-022** | 2,7–5,5 V | **Digital**, salida activa en bajo, señal **ya demodulada** | ~1,5 mA | El orden de pines varía entre fabricantes: **leé la serigrafía** (S, +, −) |
-| **LED IR 940 nm** (TSAL6200) | Vf ≈ 1,35 V @ 100 mA | **PWM/IR**: portadora de 38 kHz modulada | 100 mA pulsados (1 A máx. en pulsos de 100 µs) | Nunca en continua a 100 mA: solo en ráfagas (como hace un control remoto) |
-| **2N2222A** | — | — | Ic máx. 600 mA, hFE ≥ 75 a 150 mA | Pinout TO-92 más común: **E-B-C** mirando la cara plana. **Verificalo en la hoja de datos de tu fabricante** |
+| **YS-IRTM** | **5 V** | **UART TTL 5 V, 9600 8N1** (fábrica). IR: **NEC**, 38 kHz | ~5 mA en reposo; picos de decenas de mA al emitir | **TXD/RXD cruzados**. Lógica de 5 V: ideal para Arduino AVR. Alcance típico 5–8 m con línea de vista |
 | **SX1276 (opcional)** | **3,3 V** | **SPI** | 10 mA RX / 120 mA TX | 5 V en VCC o en sus pines lo destruye |
+
+### El YS-IRTM por dentro: un "control remoto con puerto serie"
+
+```mermaid
+flowchart LR
+    subgraph YS["Módulo YS-IRTM"]
+        RX38["Receptor IR 38 kHz<br/>(demodula)"] --> MCU["Microcontrolador<br/>decodificador/codificador NEC"]
+        MCU --> DRV["Etapa de potencia<br/>+ LED IR 940 nm"]
+        MCU <--> UART["UART 9600 8N1<br/>TXD · RXD"]
+    end
+    CTRL["🎮 Control remoto NEC"] -. "infrarrojo" .-> RX38
+    DRV -. "infrarrojo" .-> EQ["📺 TV · ventilador · tira LED"]
+    UART <--> ARD["Arduino"]
+```
+
+**Su "protocolo" serie** (bytes crudos, no texto):
+
+| Dirección | Bytes | Significado |
+| :--- | :--- | :--- |
+| Arduino → módulo | `A1 F1 xx yy zz` | Emitir el código NEC `xx yy zz`. `A1` = dirección del módulo (de fábrica), `F1` = "emitir" |
+| Módulo → Arduino | `F1` | Confirmación: "lo emití" |
+| Módulo → Arduino | `xx yy zz` | "Recibí del aire este código NEC" (cada vez que alguien aprieta un botón cerca) |
+| Arduino → módulo | `A1 F2 nn 00 00` | Cambiar la dirección del módulo a `nn` (responde `F2`) |
+| Arduino → módulo | `A1 F3 bb 00 00` | Cambiar velocidad: `01`=4800, `02`=9600, `03`=19200, `04`=57600 (responde `F3`) |
+
+`xx yy zz` son los 3 bytes **útiles** de NEC: **dirección alta**, **dirección baja** (identifican al equipo) y **comando** (identifica el botón). El cuarto byte de NEC (el comando invertido, que sirve de control de errores) lo agrega y verifica el propio módulo. `FA` es una dirección universal por si olvidás la que configuraste.
+
+🔧 **Nota de ingeniería — la gran limitación: solo NEC.** NEC es el protocolo más común en controles "de 1 botón = 1 orden": TVs genéricas, decodificadores, ventiladores, tiras y lámparas LED, equipos de audio, proyectores económicos. Pero **la mayoría de los aires acondicionados** (Samsung, LG, BGH, Surrey, Gree, Daikin, Midea…) **no usan NEC**: mandan en cada botón todo el estado del equipo (modo, temperatura, ventilador, swing, hora) en tramas propietarias de 100 a 450 pulsos. El YS-IRTM **ignora** esas tramas: no las puede aprender ni emitir.
+
+| Equipo | ¿Funciona con el YS-IRTM? | Cómo saberlo |
+| :--- | :--- | :--- |
+| TV, decodificador, proyector | Casi siempre | Con el **Hito de esta fase**: si al apretar un botón llegan 3 bytes, es NEC |
+| Ventilador de techo/pie con control IR | Frecuentemente | Ídem |
+| Tiras/lámparas LED con control de 24/44 teclas | Sí (son NEC típicos) | Ídem |
+| **Aire acondicionado split** | **Rara vez** | Si no llega nada al apretar botones, no es NEC |
+
+Esta decisión de diseño está tomada a conciencia: **hardware más simple** (sin transistor ni cálculos) y **firmware más liviano** (sin buffers de tramas largas), a cambio de controlar solo equipos NEC. Si tu aire no es NEC, la automatización Verano/Invierno de la Fase 4 sigue funcionando con cualquier equipo NEC (un ventilador o un caloventor con control remoto, por ejemplo), y el resto del sistema (CO₂, alertas, dashboard, LoRa) no cambia en nada.
 
 🔧 **Nota de ingeniería — ¿Por qué un SCD40 y no un MQ-135?**
 Los sensores MQ-x miden "gases reductores" en general y se calibran a ojo; los SGP30/CCS811 **calculan** un "eCO₂" a partir de compuestos orgánicos volátiles. El SCD40 usa **espectroscopía fotoacústica NDIR**: dispara luz infrarroja de la longitud de onda que absorbe *específicamente* el CO₂ y mide la presión acústica resultante. Es una medición física real (±50 ppm + 5 %), que es justamente lo que necesitás para decidir "abrí la ventana".
@@ -79,20 +113,18 @@ flowchart TB
 
 ![Cableado en protoboard](img/hardware_breadboard.svg)
 
-*Figura 1.1 — Vista de protoboard. Colores: rojo = 5 V, negro = GND, azul = SDA, amarillo = SCL, verde = señal.*
+*Figura 1.1 — Vista de protoboard. Colores: rojo = 5 V, negro = GND, azul = SDA, amarillo = SCL, verde = TXD del módulo → D8, naranja = RXD del módulo ← D9.*
 
 ```mermaid
 flowchart LR
-    subgraph USB["🔌 USB de la PC (5 V, 500 mA)"]
-    end
-    USB --> ARD
-    subgraph ARD["Arduino Uno / Nano / Mega"]
+    USB["🔌 USB de la PC<br/>5 V · 500 mA"] --> V5
+    subgraph ARD["Arduino Uno / Nano"]
         V5["5V"]
         GND["GND"]
-        SDA["SDA<br/>(A4 · Mega 20)"]
-        SCL["SCL<br/>(A5 · Mega 21)"]
-        D4["D4"]
-        D3["D3"]
+        SDA["A4 · SDA"]
+        SCL["A5 · SCL"]
+        D8["D8 · RX AltSoftSerial"]
+        D9["D9 · TX AltSoftSerial"]
     end
     subgraph SCD["SCD40"]
         S_VCC["VCC"]
@@ -100,29 +132,20 @@ flowchart LR
         S_SDA["SDA"]
         S_SCL["SCL"]
     end
-    subgraph KY["KY-022"]
-        K_S["S"]
-        K_P["+"]
-        K_N["−"]
-    end
-    subgraph IR["Etapa emisora IR"]
-        RB["R base 1 kΩ"]
-        Q["2N2222A"]
-        RL["R 33 Ω"]
-        LED["LED IR 940 nm"]
-        C["C 100 µF"]
+    subgraph YS["YS-IRTM"]
+        Y_5V["5V"]
+        Y_GND["GND"]
+        Y_TXD["TXD"]
+        Y_RXD["RXD"]
     end
     V5 -- "5 V" --> S_VCC
     GND -- "GND" --> S_GND
     SDA <-- "datos I²C" --> S_SDA
     SCL -- "reloj I²C" --> S_SCL
-    V5 -- "5 V" --> K_P
-    GND -- "GND" --> K_N
-    K_S -- "señal IR demodulada" --> D4
-    D3 -- "PWM 38 kHz" --> RB --> Q
-    V5 -- "5 V" --> RL --> LED --> Q
-    Q -- "emisor" --> GND
-    V5 --- C --- GND
+    V5 -- "5 V" --> Y_5V
+    GND -- "GND" --> Y_GND
+    Y_TXD -- "UART 9600: códigos recibidos" --> D8
+    D9 -- "UART 9600: A1 F1 xx yy zz" --> Y_RXD
 ```
 
 ### Tabla estricta pin a pin — Arduino Uno y Nano
@@ -131,18 +154,14 @@ flowchart LR
 
 | Módulo | Pin del módulo | Componente intermedio | Pin del Arduino Uno / Nano | Tensión | Color sugerido |
 | :--- | :--- | :--- | :--- | :-: | :--- |
-| SCD40 | VCC | — | **5V** | 5 V | Rojo |
+| SCD40 | VCC | (100 nF a GND, opcional) | **5V** | 5 V | Rojo |
 | SCD40 | GND | — | **GND** | 0 V | Negro |
 | SCD40 | SDA | — (pull-ups del módulo) | **A4** (SDA) | 5 V lógico | Azul |
 | SCD40 | SCL | — (pull-ups del módulo) | **A5** (SCL) | 5 V lógico | Amarillo |
-| KY-022 | + | — | **5V** | 5 V | Rojo |
-| KY-022 | − | — | **GND** | 0 V | Negro |
-| KY-022 | S | — | **D4** | 5 V lógico (activo en bajo) | Verde |
-| Etapa IR | Base del 2N2222A | Resistencia **1 kΩ** en serie | **D3** | 5 V lógico | Verde |
-| Etapa IR | Emisor del 2N2222A | — | **GND** | 0 V | Negro |
-| Etapa IR | Colector del 2N2222A | → **cátodo** (K, pata corta) del LED IR | — | — | — |
-| Etapa IR | **Ánodo** (A, pata larga) del LED IR | Resistencia **33 Ω** en serie | **5V** | 5 V | Rojo |
-| Etapa IR | Capacitor 100 µF (+) / (−) | Lo más cerca posible de la R de 33 Ω | **5V** / **GND** | 5 V | Rojo / Negro |
+| YS-IRTM | 5V | (100 nF + 47–100 µF a GND, opcional) | **5V** | 5 V | Rojo |
+| YS-IRTM | GND | — | **GND** | 0 V | Negro |
+| YS-IRTM | **TXD** (sale del módulo) | — | **D8** (RX de AltSoftSerial, fijo) | 5 V lógico | Verde |
+| YS-IRTM | **RXD** (entra al módulo) | — | **D9** (TX de AltSoftSerial, fijo) | 5 V lógico | Naranja |
 
 ### Tabla estricta pin a pin — Arduino Mega 2560
 
@@ -151,71 +170,30 @@ flowchart LR
 | SCD40 | VCC / GND | — | **5V** / **GND** | 5 V / 0 V |
 | SCD40 | SDA | — | **20** (SDA) | 5 V lógico |
 | SCD40 | SCL | — | **21** (SCL) | 5 V lógico |
-| KY-022 | + / − | — | **5V** / **GND** | 5 V / 0 V |
-| KY-022 | S | — | **D4** | 5 V lógico |
-| Etapa IR | Base | **1 kΩ** | **D3** | 5 V lógico |
-| Etapa IR | Emisor / LED+33 Ω / 100 µF | igual que en el Uno | **GND** / **5V** | 0 V / 5 V |
+| YS-IRTM | 5V / GND | — | **5V** / **GND** | 5 V / 0 V |
+| YS-IRTM | **TXD** | — | **19** (RX1, `Serial1`) | 5 V lógico |
+| YS-IRTM | **RXD** | — | **18** (TX1, `Serial1`) | 5 V lógico |
 
-🔧 **Nota de ingeniería — ¿por qué D3 y D4 y no otros?** La librería IRremote usa el **Timer2** del ATmega328 para muestrear el receptor cada 50 µs, y genera la portadora de 38 kHz **por software** en el pin que le digas. Cualquier pin digital sirve, pero elegimos D3/D4 para dejar libres los pines SPI (10–13) por si sumás el módulo LoRa, y el D2 (interrupción externa) para la línea DIO0 del LoRa.
+🔧 **Nota de ingeniería — "TX con RX": el error número uno.** En un UART, lo que uno **transmite** el otro lo **recibe**. Por eso el **TXD del módulo va al RX del Arduino** (D8) y el **RXD del módulo al TX del Arduino** (D9). Si los conectás "nombre con nombre" (TXD con TX), nadie escucha a nadie y no se rompe nada: simplemente no funciona. Es lo primero que hay que revisar si el firmware informa `ir_module_timeout`.
 
-### Etapa de potencia del emisor IR
+🔧 **Nota de ingeniería — ¿por qué AltSoftSerial y no SoftwareSerial, ni el Serial "de verdad"?**
 
-```mermaid
-flowchart TB
-    P5["+5 V"] --> RL["R limitadora 33 Ω"]
-    RL --> A["Ánodo LED IR 940 nm"]
-    A --> K["Cátodo LED IR"]
-    K --> C["Colector (C) 2N2222A"]
-    PIN["Pin D3 Arduino<br/>(0 / 5 V, 38 kHz)"] --> RB["R de base 1 kΩ"]
-    RB --> B["Base (B) 2N2222A"]
-    C -. "conduce solo cuando<br/>la base recibe corriente" .-> E["Emisor (E) 2N2222A"]
-    B -.-> E
-    E --> G["GND común"]
-    P5 --- CAP["C 100 µF<br/>(reserva local)"] --- G
-```
+- El **UART por hardware** del Uno (pines 0 y 1) ya lo usa el **USB** para hablar con la PC. Compartirlo mezclaría los bytes crudos del YS-IRTM con el NDJSON del backend.
+- **SoftwareSerial** genera cada bit "a mano" **deshabilitando las interrupciones** ~1 ms por byte a 9600 baudios. Durante ese milisegundo el Arduino puede perder caracteres del USB (115 200 baudios ≈ 11 caracteres por ms) y del bus I²C.
+- **AltSoftSerial** usa el **Timer1** con *input capture* y *output compare*: el hardware del timer mide y genera los bits, y las interrupciones quedan habilitadas casi todo el tiempo. El costo: los pines son fijos (**D8 = RX, D9 = TX**) y el **PWM del pin 10** deja de estar disponible.
+- En el **Mega** no hace falta nada de esto: tiene **cuatro** UART por hardware y usamos `Serial1` (pines 18/19).
 
-**Paso a paso del circuito** (es un *interruptor del lado bajo*, *low-side switch*):
+### ¿Hace falta un conversor de nivel o resistencias?
 
-1. El pin **D3** genera ráfagas de 38 kHz (≈ 26 µs por ciclo, ~30 % del tiempo en alto).
-2. Cuando D3 está en **5 V**, circula una corriente pequeña por la **resistencia de base** hacia la base del NPN.
-3. Esa corriente "abre" el transistor: el camino **colector → emisor** pasa a conducir casi sin caída (≈ 0,2 V).
-4. Entonces fluye una corriente grande desde **+5 V → 33 Ω → LED → colector → emisor → GND**, y el LED destella.
-5. Cuando D3 vuelve a **0 V**, la base no recibe corriente, el transistor se "cierra" y el LED se apaga.
+No. El YS-IRTM es un módulo de **5 V** con lógica de **5 V**, exactamente igual que el Arduino Uno, Nano y Mega. Las conexiones son directas. (Si en el futuro lo conectaras a una placa de 3,3 V, ahí sí haría falta un divisor en la línea TXD → RX.)
 
-El Arduino solo maneja ~4 mA (la base); los ~100 mA del LED los toma el transistor directamente de los 5 V.
+### Ubicación física del YS-IRTM
 
-### Cálculos: por qué 33 Ω y 1 kΩ
-
-**Resistencia limitadora del LED** (objetivo: ~100 mA pulsados, el valor típico de un control remoto real):
-
-$$R_L = \frac{V_{CC} - V_F - V_{CE(sat)}}{I_{LED}} = \frac{5\,\text{V} - 1{,}35\,\text{V} - 0{,}2\,\text{V}}{0{,}100\,\text{A}} \approx 34{,}5\,\Omega \;\Rightarrow\; \textbf{33 Ω}$$
-
-Con 33 Ω la corriente real es ≈ 105 mA. Potencia pico en la resistencia: $I^2 R = 0{,}105^2 \times 33 \approx 0{,}36$ W, pero solo durante ~30 % de cada ciclo de portadora y solo durante las marcas de la trama (≈ 50 ms por botón). La potencia media es de unos pocos milivatios: **una de ¼ W sobra**; si tenés de ½ W, mejor margen.
-
-**Resistencia de base** (objetivo: saturar el transistor sin exigirle al pin del Arduino):
-
-$$I_B = \frac{V_{pin} - V_{BE}}{R_B} = \frac{5\,\text{V} - 0{,}8\,\text{V}}{1\,000\,\Omega} \approx 4{,}2\,\text{mA}$$
-
-Ganancia forzada: $\beta_{forzada} = I_C / I_B = 105 / 4{,}2 \approx 25$. Como el 2N2222A tiene $h_{FE} \geq 75$ en ese rango, con β forzada de 25 queda **bien saturado** (cae ~0,2 V y casi no se calienta). Y el pin entrega 4,2 mA, muy lejos de su límite de 20 mA.
-
-| Transistor | Ic máx. | R limitadora recomendada | Corriente LED | Comentario |
-| :--- | :-: | :-: | :-: | :--- |
-| **2N2222A** | 600 mA | 33 Ω | ~105 mA | Recomendado |
-| **BC337-40** | 800 mA | 33 Ω | ~105 mA | Excelente alternativa (pinout C-B-E: ¡verificar!) |
-| **BC547** | 100 mA | 47 Ω | ~72 mA | Funciona, con menos alcance |
-
-🔧 **Nota de ingeniería — ¿por qué no conectar el LED IR directo al pin?**
-Tres razones, de la más obvia a la más sutil:
-
-1. **Límite del pin:** el ATmega328P admite 20 mA recomendados por pin (40 mA es el máximo *absoluto*, el que lo daña). Con 20 mA, el LED emite ~5 veces menos potencia que con 100 mA.
-2. **Ley de la inversa del cuadrado:** la irradiancia cae con $1/d^2$. Con 5× menos potencia, el alcance baja a $1/\sqrt{5} \approx 45\,\%$. Pasás de cruzar el living (5–8 m) a tener que apuntar desde 2 m.
-3. **Caída de tensión del pin:** a 20 mA la salida del AVR ya no está en 5 V sino en ~4,5 V; a 40 mA cae a ~4 V y el chip se calienta. Tu "señal" se degrada justo cuando más la necesitás.
-
-El transistor resuelve las tres: el pin entrega 4 mA cómodos y el LED recibe 100 mA de los 5 V de la fuente.
-
-🔧 **Nota de ingeniería — el capacitor de 100 µF.** Cada destello pide 100 mA en microsegundos. El cable USB tiene resistencia e inductancia, así que esos picos hacen "temblar" los 5 V, y el SCD40 (que también tiene picos propios) comparte esa línea. El capacitor, ubicado al lado de la etapa IR, entrega esos picos localmente y la PC solo ve el consumo promedio. Es la misma idea que el tanque de agua de un edificio.
-
-⚠️ **Si usás un módulo KY-005:** suele traer el LED sin resistencia y con pines `S` (ánodo), `−` (cátodo) y uno central sin conexión. Verificalo con el multímetro en modo diodo (con la punta roja en el ánodo, el LED IR marca ≈ 1,1 V). Conectá `S` a la resistencia de 33 Ω y `−` al colector. **No** conectes el KY-005 "como viene" a D3 y GND: eso es exactamente el caso "LED directo al pin".
+| Para… | El módulo necesita… |
+| :--- | :--- |
+| **Aprender** un botón | Que acerques el control a **5–30 cm** del receptor (el "domo" negro) |
+| **Emitir** hacia un equipo | **Línea de vista** al receptor del equipo, o una pared clara donde rebote. Alcance típico de 5 a 8 m |
+| Funcionar en el gabinete | Una **ventana** frente al LED y al receptor: el infrarrojo no atraviesa madera ni plástico opaco (el acrílico ahumado sí deja pasar 940 nm) |
 
 ## 1.4 Consumo total por USB
 
@@ -223,13 +201,52 @@ El transistor resuelve las tres: el pin entrega 4 mA cómodos y el LED recibe 10
 | :--- | :-: | :-: |
 | Arduino Uno | 45 mA | 50 mA |
 | SCD40 (medición periódica) | 15 mA | 115 mA |
-| KY-022 | 1,5 mA | 2 mA |
-| LED IR (solo al emitir) | < 30 mA | 105 mA |
-| **Total** | **≈ 90 mA** | **≈ 270 mA** |
+| YS-IRTM (reposo / emitiendo) | ~5 mA | < 100 mA |
+| **Total** | **≈ 65 mA** | **≈ 265 mA** |
 
 Bien por debajo de los 500 mA que entrega cualquier puerto USB 2.0.
 
-## 1.5 Integración opcional con nodos LoRa (915 MHz)
+## 1.5 Prueba rápida del YS-IRTM (antes del firmware final)
+
+Cargá este sketch mínimo: reenvía al Monitor Serie todo lo que el módulo recibe, y al escribir `e` emite el último código escuchado. Es la forma más rápida de saber **si tus controles son NEC**.
+
+```cpp
+// Prueba del YS-IRTM en Uno/Nano: TXD del módulo → D8, RXD del módulo → D9.
+#include <AltSoftSerial.h>
+
+AltSoftSerial irModule;  // RX = D8, TX = D9
+uint8_t lastCode[3] = {0, 0, 0};
+uint8_t received = 0;
+
+void setup() {
+  Serial.begin(115200);
+  irModule.begin(9600);
+  Serial.println(F("Apunta un control al YS-IRTM y presiona botones. Escribi 'e' para re-emitir."));
+}
+
+void loop() {
+  while (irModule.available() > 0) {
+    lastCode[received++] = irModule.read();
+    if (received == 3) {
+      received = 0;
+      Serial.print(F("Codigo NEC recibido: "));
+      for (uint8_t index = 0; index < 3; index++) {
+        if (lastCode[index] < 0x10) Serial.print('0');
+        Serial.print(lastCode[index], HEX);
+        Serial.print(' ');
+      }
+      Serial.println();
+    }
+  }
+  if (Serial.available() > 0 && Serial.read() == 'e') {
+    const uint8_t frame[5] = {0xA1, 0xF1, lastCode[0], lastCode[1], lastCode[2]};
+    irModule.write(frame, sizeof(frame));
+    Serial.println(F("Emitido. El modulo deberia responder F1."));
+  }
+}
+```
+
+## 1.6 Integración opcional con nodos LoRa (915 MHz)
 
 Ya tenés nodos LoRa con sensores de temperatura en otros ambientes. En lugar de sumarles Wi-Fi, el Arduino de la central agrega un módulo LoRa y actúa de **puente**: escucha los paquetes de radio y los reenvía al backend **por el mismo cable USB**, con el mismo formato que la telemetría del SCD40 más un campo `node`.
 
@@ -255,7 +272,7 @@ sequenceDiagram
 | MOSI | Conversor de nivel (5 V → 3,3 V) | D11 | 51 | 3,3 V |
 | SCK | Conversor de nivel | D13 | 52 | 3,3 V |
 | NSS | Conversor de nivel | D10 | D10 | 3,3 V |
-| RESET | Conversor de nivel | D9 | D9 | 3,3 V |
+| RESET | Conversor de nivel | **D7** | D7 | 3,3 V |
 | MISO | Directo (3,3 V es "alto" para el AVR) | D12 | 50 | 3,3 V |
 | DIO0 | Directo | D2 | D2 | 3,3 V |
 
@@ -271,18 +288,22 @@ N=dormitorio;T=21.4;H=55.2
 
 Para activar el puente: descomentá `#define ENABLE_LORA` en `config.h` e instalá la librería **LoRa** (Sandeep Mistry) desde el gestor de librerías.
 
+⚠️ **RESET va a D7 (no a D9):** en el Uno/Nano, D8 y D9 quedan reservados para hablar con el YS-IRTM (AltSoftSerial). El pin D10 (NSS) pierde su PWM por la misma librería, pero sigue funcionando como salida digital, que es lo único que necesita el LoRa.
+
 🔧 **Nota de ingeniería — ¿por qué texto y no JSON en el aire?** El tiempo en el aire de LoRa crece con cada byte, y con SF9–SF10 un paquete de 60 bytes puede tardar 300–400 ms. `N=dormitorio;T=21.4;H=55.2` ocupa 26 bytes y se parsea en el Arduino con `strtok_r`, sin librerías. El JSON "de verdad" lo arma el puente, que tiene el cable USB a 115 200 baudios.
 
-🏆 **Hito desbloqueado — Fase 1:** con el sketch de ejemplo **IRremote → SendDemo** cargado (pin de envío 3), apuntá la **cámara del celular** al LED IR: vas a ver destellos violetas. Ninguna pieza está tibia al tacto después de un minuto.
+🏆 **Hito desbloqueado — Fase 1:** con el sketch de prueba de 1.5, al apretar un botón del control de la TV aparece en el Monitor Serie algo como `Codigo NEC recibido: 00 FF 45`. Al escribir `e`, la TV responde. Ninguna pieza está tibia al tacto después de un minuto.
 
-🚀 **Desafío opcional:** con un osciloscopio (o un analizador lógico de 8 USD), medí la señal en el colector durante un envío: deberías ver ráfagas de 38 kHz y la tensión colector-emisor cayendo a ~0,2 V en cada pulso. Si ves 1 V o más, el transistor no está saturado: revisá la resistencia de base.
+🚀 **Desafío opcional:**
+- **Inventario NEC de la casa:** probá todos los controles y anotá cuáles responden. Esa lista define qué vas a poder automatizar.
+- **Extender el emisor:** si el módulo queda lejos del equipo, se puede llevar el LED IR del YS-IRTM con un cable de 1–2 m (desoldándolo y respetando la polaridad: pata larga = ánodo). Probalo primero con la cámara del celular.
 
 ✅ **Checklist de pruebas — Fase 1**
 
 - [ ] Todas las masas (GND) están unidas en un único riel.
-- [ ] El SCD40 recibe 5 V entre VCC y GND (medido con multímetro).
-- [ ] El KY-022 recibe 5 V y su LED indicador parpadea al apuntarle un control remoto.
-- [ ] El ánodo del LED IR va a la resistencia de 33 Ω y el cátodo al colector (no al revés).
-- [ ] El pinout del transistor está verificado contra **su** hoja de datos.
-- [ ] La cámara del celular ve el destello del LED IR con *SendDemo*.
-- [ ] (Opcional) El módulo LoRa está alimentado desde 3,3 V, **nunca** desde 5 V.
+- [ ] El SCD40 y el YS-IRTM reciben 5 V entre VCC/5V y GND (medido con multímetro).
+- [ ] TXD del módulo va a **D8** y RXD a **D9** (cruzados). En el Mega: TXD → 19 y RXD → 18.
+- [ ] El sketch de prueba muestra 3 bytes al apretar un botón de un control NEC.
+- [ ] Escribir `e` hace responder al equipo, y la **cámara del celular** ve destellar el LED del módulo.
+- [ ] Sé qué equipos de la casa son NEC (y por lo tanto controlables).
+- [ ] (Opcional) El módulo LoRa está alimentado desde 3,3 V, **nunca** desde 5 V, y su RESET va a D7.

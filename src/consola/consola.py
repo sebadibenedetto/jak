@@ -4,7 +4,7 @@ Consola MVP — Central de Confort y Salud Ambiental (Fase 2).
 
 Valida el hardware ANTES de construir la web:
   1. Ver lecturas en vivo de CO2, temperatura y humedad.
-  2. Grabar un botón de un control remoto físico y guardarlo en un JSON local.
+  2. Grabar un botón de un control remoto físico (protocolo NEC) en un JSON local.
   3. Re-emitir un botón guardado y comprobar que el equipo responde.
 
 Uso:
@@ -131,6 +131,10 @@ def save_buttons(path: Path, buttons: dict[str, dict[str, Any]]) -> None:
     path.write_text(json.dumps(buttons, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def format_hex(code: list[int]) -> str:
+    return " ".join(f"{byte:02X}" for byte in code)
+
+
 # ------------------------------------------------------------------ indicadores
 def co2_label(ppm: int) -> str:
     if ppm < 1000:
@@ -177,7 +181,7 @@ def learn_button(link: ArduinoLink, buttons_file: Path) -> None:
     if ack is None or ack.get("type") != "ack":
         print(f"El Arduino no aceptó el modo aprendizaje: {ack}")
         return
-    print("👉 Apuntá el control al receptor KY-022 (a 5–30 cm) y presioná el botón UNA vez...")
+    print("👉 Apuntá el control al módulo YS-IRTM (a 5–30 cm) y presioná el botón UNA vez.")
     reply = link.wait_reply(request_id, {"ir_captured"}, LEARN_TIMEOUT_S)
     if reply is None:
         print("No llegó respuesta del Arduino.")
@@ -186,11 +190,10 @@ def learn_button(link: ArduinoLink, buttons_file: Path) -> None:
         print(f"✗ {reply.get('code')}: {reply.get('detail')}")
         return
 
-    pulses: list[int] = reply["data"]
-    print(f"✓ ¡Señal capturada! {len(pulses)} pulsos · protocolo detectado: {reply.get('decoded')}")
-    print(f"  Primeros pulsos (µs): {pulses[:8]}")
+    code: list[int] = reply["code"]
+    print(f"✓ ¡Código capturado! NEC {reply.get('hex') or format_hex(code)}")
     buttons = load_buttons(buttons_file)
-    buttons[name] = {"freq": reply.get("freq", 38), "data": pulses, "decoded": reply.get("decoded")}
+    buttons[name] = {"protocol": "NEC", "code": code}
     save_buttons(buttons_file, buttons)
     print(f"  Guardado en {buttons_file.name}.")
 
@@ -203,17 +206,14 @@ def send_button(link: ArduinoLink, buttons_file: Path) -> None:
     names = list(buttons)
     print()
     for index, name in enumerate(names, start=1):
-        print(f"  {index}. {name}  ({len(buttons[name]['data'])} pulsos)")
+        print(f"  {index}. {name}  (NEC {format_hex(buttons[name]['code'])})")
     choice = input("¿Qué botón emitimos? ").strip()
     if not choice.isdigit() or not 1 <= int(choice) <= len(names):
         print("Opción inválida.")
         return
     button = buttons[names[int(choice) - 1]]
-    max_pulses = (link.hello or {}).get("max_pulses")
-    if max_pulses is not None and len(button["data"]) > max_pulses:
-        print(f"⚠ La trama tiene {len(button['data'])} pulsos y esta placa admite {max_pulses}.")
     link.drain()
-    request_id = link.send("ir_send", freq=button["freq"], data=button["data"])
+    request_id = link.send("ir_send", code=button["code"])
     reply = link.wait_reply(request_id, {"ack"}, ACK_TIMEOUT_S)
     if reply and reply["type"] == "ack":
         print("✓ Señal emitida. ¿Respondió el equipo? (pitido, display, LED)")
@@ -246,7 +246,7 @@ def main() -> int:
     link.wait_hello()
     if link.hello:
         print(f"Conectado: firmware {link.hello['fw']} en placa '{link.hello['board']}' "
-              f"(máx. {link.hello['max_pulses']} pulsos IR)")
+              f"(infrarrojo: {link.hello.get('ir', '?')})")
     else:
         print("⚠ No llegó el saludo 'hello'. ¿Puerto correcto? ¿115200 baudios? Seguimos igual.")
 

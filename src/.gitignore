@@ -8,3 +8,4 @@ backend/.env
 backend/logs/
 consola/botones.json
 .coda/
+installer/install.log

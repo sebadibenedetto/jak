@@ -8,12 +8,12 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | Verificación | Resultado | Cómo se verificó |
 | :--- | :-: | :--- |
 | **Cero código truncado** | ✅ | Todos los bloques se insertan desde los archivos reales; `build_manual.py` busca `TODO` y `...` en los bloques de código y falla si aparecen fuera de usos legítimos del lenguaje (spread de JS, `tuple[int, ...]` de Python) |
-| Firmware compila en **Uno, Nano y Mega** (con y sin LoRa) | ✅ | `arduino-cli compile` con IRremote 4.7.1, Sensirion I2C SCD4x 1.1.0, LoRa 0.8.0, sin advertencias propias |
-| Parser serie del firmware | ✅ | Tests nativos en la PC: comandos, espacios, `\r\n`, desbordes, líneas cortadas y resincronización |
-| Backend | ✅ | `pytest`: 14 pruebas (casos de uso con *mocks*, adaptador contra un Arduino virtual, API completa con SQLite real) |
+| Firmware compila en **Uno, Nano y Mega** (con y sin LoRa) | ✅ | `arduino-cli compile` con AltSoftSerial 1.4, Sensirion I2C SCD4x 1.1.0, LoRa 0.8.0, sin advertencias propias; el sketch de prueba del YS-IRTM (1.5) también compila |
+| Parser serie del firmware | ✅ | Tests nativos en la PC: comandos, espacios, `\r\n`, bytes fuera de rango, `code` de más, líneas cortadas y resincronización |
+| Backend | ✅ | `pytest`: 20 pruebas (casos de uso con *mocks*, `IRSignal` NEC, adaptador contra un Arduino virtual, API completa con SQLite real) |
 | Frontend | ✅ | `tsc -b && vite build` sin errores (modo `strict`) |
-| Extremo a extremo | ✅ | Backend + simulador: login, WebSocket con telemetría en vivo, wizard IR, envío de un botón, historial, PWA servida |
-| **Diagramas Mermaid** | ✅ | Todos renderizados con `mermaid-cli` sin errores de sintaxis (`build_manual.py --check-mermaid`) |
+| Extremo a extremo | ✅ | Backend + simulador del YS-IRTM: login, wizard IR con código NEC, prueba, guardado y envío de un botón |
+| **Diagramas Mermaid** | ✅ | Los 21 diagramas renderizados con `mermaid-cli` sin errores de sintaxis (`build_manual.py --check-mermaid`) |
 
 ### Consistencia de contratos (C++ ↔ Python ↔ TypeScript)
 
@@ -24,9 +24,10 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | Humedad | `"hum"` | `TelemetryMessage.hum` | `Reading.hum` |
 | Nodo LoRa | `"node"` | `TelemetryMessage.node` | `Reading.source` (`node` o `"main"`) |
 | Señal LoRa | `"rssi"` | `TelemetryMessage.rssi` | `Reading.rssi` |
-| Frecuencia IR | `"freq"` | `IrCapturedMessage.freq` / `IrSendCommand.freq` | `CapturedSignal.freq` · `RemoteCommand.freq` |
-| Pulsos IR | `"data"` (µs) | `IrCapturedMessage.data` / `IrSendCommand.data` | `CapturedSignal.data` |
-| Protocolo detectado | `"decoded"` | `IrCapturedMessage.decoded` | `CapturedSignal.decoded` |
+| Protocolo IR | `"protocol"` (`"NEC"`) | `IrCapturedMessage.protocol` | `CapturedSignal.protocol` · `RemoteCommand.protocol` |
+| Código IR | `"code"` (3 bytes) | `IrCapturedMessage.code` / `IrSendCommand.code` | `CapturedSignal.code` · `RemoteCommand.code` |
+| Código legible | `"hex"` (`"00 FF 45"`) | `IrCapturedMessage.hex` → `IRSignal.hex` | `CapturedSignal.hex` · `RemoteCommand.hex` |
+| Módulo IR | `"ir"` (en `hello`) | `HelloMessage.ir` | `DeviceStatus.ir` |
 | Correlación | `"id"` | `*.id` | — (lo maneja el adaptador) |
 | Errores | `"code"`, `"detail"` | `ErrMessage` → `HardwareError(code)` | `ApiError.code` → `HUMAN_ERRORS` |
 
@@ -36,8 +37,7 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | :--- | :-: | :-: |
 | Arduino ↔ PC (USB) | 5 V | ✅ (masa del USB) |
 | SCD40 ↔ Arduino | 5 V (módulo 2,4–5,5 V), I²C con pull-ups del módulo | ✅ |
-| KY-022 ↔ Arduino | 5 V, salida digital activa en bajo | ✅ |
-| Etapa IR (2N2222A, 1 kΩ, 33 Ω, LED, 100 µF) | 5 V; base 4,2 mA; LED ~105 mA pulsados | ✅ (emisor a GND) |
+| YS-IRTM ↔ Arduino | 5 V; UART TTL de 5 V a 9600 baudios, TXD → D8 y RXD ← D9 (Mega: 19/18), sin conversor de nivel | ✅ |
 | LoRa SX1276 (opcional) | **3,3 V** con regulador y conversor de nivel | ✅ |
 
 ### Cumplimiento de restricciones
@@ -53,8 +53,8 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | Fase | Mermaid | Mockups / imágenes | Nota de ingeniería | Hito | Desafío | Checklist |
 | :--- | :-: | :-: | :-: | :-: | :-: | :-: |
 | 0 | 2 | — | ✅ | ✅ | ✅ | ✅ |
-| 1 | 4 | Protoboard | ✅ | ✅ | ✅ | ✅ |
-| 2 | 1 | — | ✅ | ✅ | ✅ | ✅ |
+| 1 | 4 | Protoboard (SCD40 + YS-IRTM) | ✅ | ✅ | ✅ | ✅ |
+| 2 | 2 | — | ✅ | ✅ | ✅ | ✅ |
 | 3 | 3 | — | ✅ | ✅ | ✅ | ✅ |
 | 4 | 5 | — | ✅ | ✅ | ✅ | ✅ |
 | 5 | 2 | 6 mockups + 2 guías PWA | ✅ | ✅ | ✅ | ✅ |
@@ -68,11 +68,11 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | :--- | :--- | :--- |
 | 100 % Arduino (ESP32/ESP8266 prohibidos) | Fases 1, 2, 6 | BOM, firmware y diagramas; compilado para `arduino:avr:uno/nano/mega` |
 | USB serie + alternativas W5500 y LoRa | Fases 1, 2, 3 | Contrato NDJSON; `ENABLE_LORA`; puerto `ISerialGateway` para Ethernet |
-| SCD40, KY-022, KY-005 con etapa NPN | Fase 1 | Tablas pin a pin, esquema Mermaid, cálculo de 33 Ω y 1 kΩ |
+| SCD40 + transceptor IR (**YS-IRTM**, reemplaza a KY-022/KY-005 con etapa NPN por decisión del usuario) | Fase 1 | Tablas pin a pin, esquema Mermaid, protocolo serie del módulo, sketch de prueba |
 | Consola Python antes de la web | Fase 2 | `consola/consola.py` con menú (lecturas, grabar, re-emitir) |
-| Advertencia de SRAM y Mega para tramas largas | Fase 2 (2.4) | `config.h` adapta buffers por placa; error `ir_overflow` |
+| Limitación de protocolo (solo NEC) documentada | Fases 0, 1, 2, 5 | Aviso en la visión, tabla de compatibilidad, error `ir_timeout` con mensaje claro en el wizard |
 | Clean Architecture en backend y frontend | Fases 3, 4, 5 | Dominio sin dependencias externas; puertos + adaptadores; Composition Root |
-| Seteo IR (aprender, probar, guardar) | Fases 4, 5 | `StartIRLearning` / `TestCapturedSignal` / `SaveLearnedCommand` + wizard de 3 pasos |
+| Seteo IR (aprender, probar, guardar) | Fases 4, 5 | `StartIRLearning` / `TestCapturedSignal` / `SaveLearnedCommand` + wizard de 3 pasos (códigos NEC) |
 | Uso a distancia y último estado | Fases 4, 5 | `SendIRCommand` + `Appliance.register_command` + botonera |
 | Alertas de CO₂ con histéresis, cooldown y Telegram | Fase 4 | `EvaluateCO2Alerts` + tests + `TelegramNotifierAdapter` |
 | Automatización Verano/Invierno con *deadband* y anti-short-cycling | Fase 4 | `ClimateRule.decide()` + `EvaluateClimateAutomation` + tests |
@@ -95,16 +95,17 @@ Verificaciones realizadas sobre el código de este manual (no son "promesas": ca
 | `sensor_error` al arrancar | SDA/SCL invertidos o sin GND común | Revisar la tabla 1.3; en el Mega, SDA=20 y SCL=21 |
 | CO₂ siempre en 0 o fijo | Primer dato tras el arranque | Esperar 10 s; el firmware descarta el primer 0 |
 | Temperatura 2 °C más alta que la real | Autocalentamiento | Separar el sensor del Arduino; ajustar el *offset* (Desafío de la Fase 2) |
-| `ir_timeout` siempre | Pin S del KY-022 en otro pin, o control a más de 1 m | Verificar D4; acercar el control a 5–30 cm |
-| `ir_overflow` | Trama de aire demasiado larga para el Uno | Arduino Mega (mismo código) |
-| La captura sale bien pero el aire no responde | Trama truncada (Uno) o poco alcance | Mega; revisar la etapa NPN; acercar el emisor |
-| El LED no se ve en la cámara | LED invertido o transistor mal orientado | Ánodo a 33 Ω, cátodo al colector; revisar el pinout E-B-C |
+| `ir_timeout` siempre con un control | El control **no usa NEC** (típico de aires acondicionados) | No es una falla: ese equipo no es compatible con el YS-IRTM |
+| `ir_timeout` con todos los controles | TXD del módulo no llega a D8 (Mega: 19), o falta 5V/GND | Revisar cableado cruzado; probar el sketch de 1.5 |
+| `ir_module_timeout` al emitir | RXD del módulo no recibe desde D9 (Mega: 18), o el clon no responde `F1` | Revisar cableado; si emite igual, `IR_REQUIRE_MODULE_ACK = false` |
+| El módulo confirma pero el equipo no responde | Poco alcance o sin línea de vista | Acercar o reorientar el módulo; ventana IR en el gabinete |
+| Cambié la dirección del módulo y dejó de responder | `IR_MODULE_ADDRESS` no coincide | Usar la dirección universal `FA` para volver a `A1` (Fase 1.2) |
 | Algunos celulares no ven el destello | Filtro IR en la cámara principal | Usar la cámara **frontal** |
 | La app dice "Arduino desconectado" | Cable de solo carga, otro programa usa el puerto | Cerrar el Monitor Serie del IDE; usar cable de datos |
 | `Error 400: origin_mismatch` en Google | Origen no autorizado | Agregar la URL exacta en Google Cloud (6.1) |
 | Telegram no llega | El usuario nunca envió `/start` al bot, o `chat_id` incorrecto | Revisar con `getUpdates` |
 | No se puede instalar la PWA | La app no se sirve por HTTPS | Usar Tailscale `serve` o Cloudflare |
-| El aire se prende y se apaga seguido | Banda muerta chica o sensor en el chorro del aire | Banda ±1 °C o más; mover el sensor (1.2) |
+| El equipo se prende y se apaga seguido | Banda muerta chica o sensor en el chorro de aire | Banda ±1 °C o más; mover el sensor (1.2) |
 
 ---
 

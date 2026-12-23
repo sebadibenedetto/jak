@@ -5,8 +5,7 @@
 
 #include <string.h>
 
-CommandParser::CommandParser(IrSendUnit* pulses, uint16_t capacity)
-    : pulses_(pulses), capacity_(capacity) {
+CommandParser::CommandParser() {
   reset();
 }
 
@@ -24,13 +23,12 @@ void CommandParser::reset() {
   inNumber_ = false;
   inFraction_ = false;
   negative_ = false;
-  inDataArray_ = false;
+  inCodeArray_ = false;
   number_ = 0;
   hasId_ = false;
   id_ = 0;
-  frequencyKhz_ = 0;
-  pulseCount_ = 0;
-  overflowed_ = false;
+  codeLength_ = 0;
+  codeInvalid_ = false;
   malformed_ = false;
 }
 
@@ -79,7 +77,7 @@ bool CommandParser::feed(char character) {
       return false;
     }
     if (character == '.') {
-      inFraction_ = true;  // ignoramos decimales: los pulsos son enteros
+      inFraction_ = true;  // ignoramos decimales: id y bytes son enteros
       return false;
     }
     finishNumber();  // cualquier otro carácter cierra el número y se procesa abajo
@@ -103,15 +101,15 @@ bool CommandParser::feed(char character) {
       break;
     case '[':
       arrayDepth_++;
-      if (objectDepth_ == 1 && arrayDepth_ == 1 && strcmp(key_, "data") == 0) {
-        inDataArray_ = true;
+      if (objectDepth_ == 1 && arrayDepth_ == 1 && strcmp(key_, "code") == 0) {
+        inCodeArray_ = true;
       }
       break;
     case ']':
       arrayDepth_--;
       if (arrayDepth_ <= 0) {
         arrayDepth_ = 0;
-        inDataArray_ = false;
+        inCodeArray_ = false;
       }
       break;
     case ',':
@@ -165,12 +163,13 @@ void CommandParser::finishString() {
 
 void CommandParser::finishNumber() {
   inNumber_ = false;
-  if (inDataArray_) {
-    if (negative_) {
-      malformed_ = true;  // un pulso negativo no tiene sentido físico
+  if (inCodeArray_) {
+    // Cada elemento de "code" debe ser un byte (0..255) y no puede sobrar ninguno.
+    if (negative_ || number_ > 255 || codeLength_ >= MAX_CODE_BYTES) {
+      codeInvalid_ = true;
       return;
     }
-    storePulse(number_);
+    code_[codeLength_++] = static_cast<uint8_t>(number_);
     return;
   }
   if (objectDepth_ != 1 || arrayDepth_ != 0) {
@@ -179,35 +178,5 @@ void CommandParser::finishNumber() {
   if (strcmp(key_, "id") == 0) {
     id_ = negative_ ? -static_cast<long>(number_) : static_cast<long>(number_);
     hasId_ = true;
-  } else if (strcmp(key_, "freq") == 0) {
-    frequencyKhz_ = (number_ >= 30 && number_ <= 60) ? static_cast<uint8_t>(number_) : 0;
   }
-}
-
-void CommandParser::storePulse(uint32_t microseconds) {
-  if (pulseCount_ >= capacity_) {
-    overflowed_ = true;
-    pulseCount_++;  // seguimos contando para informar el largo real
-    return;
-  }
-#if IR_SEND_UNIT_IS_MICROS
-  // Mega: guardamos los microsegundos tal cual (con tope de 16 bits).
-  if (microseconds < 1) {
-    microseconds = 1;
-  }
-  if (microseconds > 65535UL) {
-    microseconds = 65535UL;
-  }
-  pulses_[pulseCount_++] = static_cast<IrSendUnit>(microseconds);
-#else
-  // Uno/Nano: redondeo al tick de 50 µs más cercano y saturación a 1..255 (máx. 12 750 µs).
-  uint32_t ticks = (microseconds + MICROS_PER_TICK_VALUE / 2) / MICROS_PER_TICK_VALUE;
-  if (ticks < 1) {
-    ticks = 1;
-  }
-  if (ticks > 255) {
-    ticks = 255;
-  }
-  pulses_[pulseCount_++] = static_cast<IrSendUnit>(ticks);
-#endif
 }

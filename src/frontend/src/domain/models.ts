@@ -1,6 +1,6 @@
 // =============================================================================
 //  domain/models.ts — Modelos del negocio en el cliente.
-//  Los nombres de campo (co2, temp, hum, node, rssi, freq, data) son IDÉNTICOS
+//  Los nombres de campo (co2, temp, hum, node, rssi, protocol, code, hex) son IDÉNTICOS
 //  a los del contrato serie del firmware y a los DTOs del backend.
 // =============================================================================
 
@@ -30,7 +30,7 @@ export interface DeviceStatus {
   connected: boolean;
   fw?: string | null;
   board?: string | null;
-  max_pulses?: number | null;
+  ir?: string | null; // módulo infrarrojo, p. ej. "YS-IRTM"
   port?: string | null;
 }
 
@@ -38,8 +38,9 @@ export interface RemoteCommand {
   id: number;
   appliance_id: number;
   name: string;
-  pulse_count: number;
-  freq: number;
+  protocol: string; // "NEC"
+  code: number[]; // [addr_hi, addr_lo, cmd]
+  hex: string; // "00 FF 45"
   created_at: string;
 }
 
@@ -52,13 +53,12 @@ export interface Appliance {
   commands: RemoteCommand[];
 }
 
+/** Código NEC capturado por el YS-IRTM, pendiente de probar y guardar. */
 export interface CapturedSignal {
   capture_id: string;
-  freq: number;
-  pulse_count: number;
-  duration_ms: number;
-  decoded: string;
-  data: number[];
+  protocol: string; // "NEC"
+  code: number[]; // [addr_hi, addr_lo, cmd]
+  hex: string; // "00 FF 45"
 }
 
 export interface AlertRule {
@@ -115,7 +115,7 @@ export type LiveEvent =
       type: "ir_learning";
       status: "listening" | "captured" | "failed";
       capture_id?: string;
-      pulse_count?: number;
+      hex?: string;
       code?: string;
       detail?: string;
     }

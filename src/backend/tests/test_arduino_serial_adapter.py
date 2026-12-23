@@ -24,7 +24,8 @@ class VirtualArduino:
         self.received: list[dict] = []
         self.learn_reply: dict | None = None
         threading.Thread(target=self._run, daemon=True).start()
-        self._write({"type": "hello", "fw": "1.0.0", "board": "uno", "max_pulses": 199})
+        self.send_reply: dict | None = None
+        self._write({"type": "hello", "fw": "2.0.0", "board": "uno", "ir": "YS-IRTM"})
 
     def _write(self, message: dict) -> None:
         self.device_side.write((json.dumps(message, separators=(",", ":")) + "\n").encode())
@@ -47,12 +48,13 @@ class VirtualArduino:
                 if command["cmd"] == "ir_learn_start":
                     self._write({"type": "ack", "cmd": "ir_learn_start", "id": request_id})
                     reply = self.learn_reply or {
-                        "type": "ir_captured", "protocol": "RAW", "decoded": "NEC", "id": request_id,
-                        "freq": 38, "data": [9000, 4500, 560, 1690, 560],
+                        "type": "ir_captured", "protocol": "NEC", "id": request_id,
+                        "code": [0, 255, 69], "hex": "00 FF 45",
                     }
                     self._write({**reply, "id": request_id})
                 elif command["cmd"] == "ir_send":
-                    self._write({"type": "ack", "cmd": "ir_send", "id": request_id})
+                    reply = self.send_reply or {"type": "ack", "cmd": "ir_send"}
+                    self._write({**reply, "id": request_id})
                 else:
                     self._write({"type": "ack", "cmd": command["cmd"], "id": request_id})
 
@@ -128,30 +130,31 @@ async def connected(monkeypatch):
 
 async def test_hello_telemetry_learn_and_send(connected) -> None:
     adapter, device, telemetry = connected
-    assert adapter.device_info["max_pulses"] == 199
+    assert adapter.device_info["ir"] == "YS-IRTM"
 
     device.telemetry()
     await asyncio.sleep(0.2)
     assert telemetry == [{"type": "telemetry", "co2": 620, "temp": 23.4, "hum": 48.2}]
 
-    signal, decoded = await adapter.learn_ir()
-    assert decoded == "NEC" and signal.pulses == (9000, 4500, 560, 1690, 560)
+    signal = await adapter.learn_ir()
+    assert signal.code == (0, 255, 69) and signal.hex == "00 FF 45"
 
     await adapter.send_ir(signal)
     sent = device.received[-1]
-    assert sent == {"cmd": "ir_send", "id": sent["id"], "freq": 38, "data": [9000, 4500, 560, 1690, 560]}
+    assert sent == {"cmd": "ir_send", "id": sent["id"], "code": [0, 255, 69]}
 
 
-async def test_learning_error_is_translated(connected) -> None:
+async def test_learning_timeout_is_translated(connected) -> None:
     adapter, device, _ = connected
-    device.learn_reply = {"type": "err", "cmd": "ir_learn_start", "code": "ir_overflow", "detail": "usar Mega"}
+    device.learn_reply = {"type": "err", "cmd": "ir_learn_start", "code": "ir_timeout", "detail": "sin codigo"}
     with pytest.raises(HardwareError) as error:
         await adapter.learn_ir()
-    assert error.value.code == "ir_overflow"
+    assert error.value.code == "ir_timeout"
 
 
-async def test_rejects_frames_longer_than_board_buffer(connected) -> None:
-    adapter, _, _ = connected
+async def test_module_not_confirming_is_reported(connected) -> None:
+    adapter, device, _ = connected
+    device.send_reply = {"type": "err", "cmd": "ir_send", "code": "ir_module_timeout", "detail": "sin 0xF1"}
     with pytest.raises(HardwareError) as error:
-        await adapter.send_ir(IRSignal.from_list(38, [500] * 201))
-    assert error.value.code == "ir_too_long"
+        await adapter.send_ir(IRSignal(0x00, 0xFF, 0x45))
+    assert error.value.code == "ir_module_timeout"

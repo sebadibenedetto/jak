@@ -1,0 +1,110 @@
+{
+  "$comment": "Manifiesto de dependencias del instalador. Ver docs/INSTALADOR.md para agregar o quitar dependencias.",
+
+  "tools": [
+    {
+      "name": "Python",
+      "group": "core",
+      "required": true,
+      "minVersion": "3.11",
+      "probes": [
+        { "exe": "python", "args": ["--version"] },
+        { "exe": "py", "args": ["-3", "--version"] }
+      ],
+      "fallbackPaths": [
+        "%LOCALAPPDATA%\\Programs\\Python\\Python312\\python.exe",
+        "%ProgramFiles%\\Python312\\python.exe"
+      ],
+      "versionRegex": "(\\d+\\.\\d+(\\.\\d+)?)",
+      "wingetId": "Python.Python.3.12",
+      "manualUrl": "https://www.python.org/downloads/windows/"
+    },
+    {
+      "name": "Node.js",
+      "group": "core",
+      "required": true,
+      "minVersion": "20.0",
+      "probes": [
+        { "exe": "node", "args": ["--version"] }
+      ],
+      "fallbackPaths": [
+        "%ProgramFiles%\\nodejs\\node.exe"
+      ],
+      "versionRegex": "v?(\\d+\\.\\d+(\\.\\d+)?)",
+      "wingetId": "OpenJS.NodeJS.LTS",
+      "manualUrl": "https://nodejs.org/"
+    },
+    {
+      "name": "Git",
+      "group": "core",
+      "required": false,
+      "minVersion": "2.30",
+      "probes": [
+        { "exe": "git", "args": ["--version"] }
+      ],
+      "fallbackPaths": [
+        "%ProgramFiles%\\Git\\cmd\\git.exe"
+      ],
+      "versionRegex": "(\\d+\\.\\d+(\\.\\d+)?)",
+      "wingetId": "Git.Git",
+      "manualUrl": "https://git-scm.com/download/win"
+    },
+    {
+      "name": "Arduino CLI",
+      "group": "firmware",
+      "required": true,
+      "minVersion": "1.0",
+      "probes": [
+        { "exe": "arduino-cli", "args": ["version"] }
+      ],
+      "fallbackPaths": [
+        "%ProgramFiles%\\Arduino CLI\\arduino-cli.exe",
+        "%LOCALAPPDATA%\\Microsoft\\WinGet\\Links\\arduino-cli.exe"
+      ],
+      "versionRegex": "Version:\\s*(\\d+\\.\\d+(\\.\\d+)?)",
+      "wingetId": "ArduinoSA.CLI",
+      "manualUrl": "https://arduino.github.io/arduino-cli/latest/installation/"
+    }
+  ],
+
+  "python": {
+    "venv": ".venv",
+    "requirements": ["backend/requirements-dev.txt"]
+  },
+
+  "node": {
+    "projects": ["frontend"]
+  },
+
+  "arduino": {
+    "cores": ["arduino:avr"],
+    "libraries": ["Sensirion I2C SCD4x", "AltSoftSerial"],
+    "optionalLibraries": ["LoRa"],
+    "verifySketch": "firmware/central_confort",
+    "verifyBoards": ["arduino:avr:uno", "arduino:avr:mega"]
+  },
+
+  "env": {
+    "template": "backend/.env.example",
+    "target": "backend/.env",
+    "overrides": {
+      "SERIAL_PORT": "simulator",
+      "DATABASE_PATH": "./data/central.db",
+      "ALLOWED_EMAILS": "{DEV_EMAIL}",
+      "SESSION_SECRET": "{RANDOM_SECRET}",
+      "COOKIE_SECURE": "false",
+      "DEV_LOGIN_ENABLED": "true",
+      "CORS_ORIGINS": "http://localhost:5173"
+    }
+  },
+
+  "verify": [
+    { "name": "Tests del backend (pytest)", "workdir": "backend", "command": "{VENV_PYTHON}", "args": ["-m", "pytest", "-q"] },
+    { "name": "Build del frontend (tsc + vite)", "workdir": "frontend", "command": "npm.cmd", "args": ["run", "build"] }
+  ],
+
+  "run": {
+    "backend": { "workdir": "backend", "command": "{VENV_PYTHON}", "args": ["-m", "uvicorn", "presentation.main:app", "--reload", "--host", "127.0.0.1", "--port", "8000"], "healthUrl": "http://127.0.0.1:8000/api/health" },
+    "frontend": { "workdir": "frontend", "command": "npm.cmd", "args": ["run", "dev"], "url": "http://localhost:5173" }
+  }
+}

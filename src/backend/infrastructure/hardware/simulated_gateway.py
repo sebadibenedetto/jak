@@ -1,7 +1,7 @@
 """SimulatedGateway: un "Arduino de mentira" para desarrollar la web sin hardware.
 
 Se activa con SERIAL_PORT=simulator. Genera telemetría realista (CO2 que sube
-con la gente en casa y baja al ventilar) y simula el aprendizaje IR.
+con la gente en casa y baja al ventilar) y simula el aprendizaje IR de un YS-IRTM (códigos NEC).
 Es la prueba viviente de Puertos y Adaptadores: el resto del sistema no se entera.
 """
 from __future__ import annotations
@@ -20,15 +20,9 @@ LORA_INTERVAL_S = 30.0
 LEARN_DELAY_S = 2.5
 
 
-def fake_nec_frame(command_byte: int) -> list[int]:
-    """Trama NEC sintética (9 ms + 4,5 ms + 32 bits + stop) para el simulador."""
-    pulses = [9000, 4500]
-    payload = [0x00, 0xFF, command_byte, command_byte ^ 0xFF]
-    for byte in payload:
-        for bit in range(8):
-            pulses += [560, 1690 if (byte >> bit) & 1 else 560]
-    pulses.append(560)
-    return pulses
+def fake_nec_code() -> IRSignal:
+    """Código NEC sintético: dirección 00 FF (típica de controles genéricos) y un botón al azar."""
+    return IRSignal(address_high=0x00, address_low=0xFF, command=random.randint(0, 255))
 
 
 class SimulatedGateway(ISerialGateway):
@@ -36,7 +30,6 @@ class SimulatedGateway(ISerialGateway):
         self._on_telemetry: TelemetryHandler | None = None
         self._on_status: StatusHandler | None = None
         self._tasks: list[asyncio.Task[None]] = []
-        self._learning: asyncio.Task[tuple[IRSignal, str]] | None = None
         self._co2 = 650.0
         self._tick = 0
 
@@ -46,7 +39,7 @@ class SimulatedGateway(ISerialGateway):
 
     @property
     def device_info(self) -> dict[str, Any]:
-        return {"connected": True, "fw": "sim", "board": "simulator", "max_pulses": 749, "port": "simulator"}
+        return {"connected": True, "fw": "sim", "board": "simulator", "ir": "YS-IRTM (simulado)", "port": "simulator"}
 
     def set_handlers(self, on_telemetry: TelemetryHandler, on_status: StatusHandler) -> None:
         self._on_telemetry = on_telemetry
@@ -94,14 +87,14 @@ class SimulatedGateway(ISerialGateway):
                     }
                 )
 
-    async def learn_ir(self) -> tuple[IRSignal, str]:
+    async def learn_ir(self) -> IRSignal:
         await asyncio.sleep(LEARN_DELAY_S)  # "el usuario presiona el botón"
         if random.random() < 0.1:
             raise HardwareError("ir_timeout", "No se recibió ninguna señal a tiempo (simulado)")
-        return IRSignal.from_list(38, fake_nec_frame(random.randint(0, 255))), "NEC"
+        return fake_nec_code()
 
     async def cancel_learning(self) -> None:
         return None
 
     async def send_ir(self, signal: IRSignal) -> None:
-        await asyncio.sleep(signal.duration_ms / 1000 + 0.05)
+        await asyncio.sleep(0.12)  # una trama NEC dura ~68 ms + la confirmación del módulo
