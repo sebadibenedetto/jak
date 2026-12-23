@@ -2,6 +2,8 @@
 
 Arduino (SCD40 + IR) + backend Python (FastAPI, Clean Architecture) + PWA React/TypeScript.
 
+🤖 **Contexto para agentes / devs:** [`AGENTS.md`](AGENTS.md) · [`docs/CONTEXTO_PROYECTO.md`](docs/CONTEXTO_PROYECTO.md)
+
 📘 **Manual completo:** [`manual/MANUAL_CENTRAL_DE_CONFORT.md`](manual/MANUAL_CENTRAL_DE_CONFORT.md)
 
 | Carpeta | Contenido |
@@ -12,6 +14,7 @@ Arduino (SCD40 + IR) + backend Python (FastAPI, Clean Architecture) + PWA React/
 | `frontend/` | PWA React + TypeScript + Vite |
 | `deploy/` | `systemd`, servicio de Windows y respaldos |
 | `installer/` | Instalador de desarrollo para Windows (`install.cmd` en la raíz) |
+| `develop/` | `start.cmd` levanta el sitio completo (ver [`develop/README.md`](develop/README.md)) |
 | `docs/` | Documentación del instalador |
 | `manual/` | Fuentes del manual, imágenes y `build_manual.py` |
 
@@ -19,7 +22,7 @@ Arduino (SCD40 + IR) + backend Python (FastAPI, Clean Architecture) + PWA React/
 
 ```bat
 install.cmd          :: verifica e instala Python, Node, Arduino CLI, paquetes y .env de desarrollo
-installer\run.cmd    :: levanta backend (simulador) + frontend → http://localhost:5173
+develop\start.cmd    :: levanta backend (simulador) + frontend en una consola → http://localhost:5173
 ```
 
 Guía completa, opciones y cómo sumar dependencias: [`docs/INSTALADOR.md`](docs/INSTALADOR.md).
